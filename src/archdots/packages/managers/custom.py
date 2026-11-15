@@ -69,8 +69,13 @@ class Custom(PackageManager):
             if deps:
                 pm.install(list(deps))
 
+        target_pkg_names = {
+            pkg.name if isinstance(pkg, Package) else pkg for pkg in filtered_packages
+        }
+
         for package in sorted_packages:
-            package.install(force=force)
+            pkg_force = force if package.name in target_pkg_names else False
+            package.install(force=pkg_force)
 
         return True
 

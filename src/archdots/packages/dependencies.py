@@ -33,47 +33,37 @@ def split_external_dependencies(
 ) -> tuple[dict[PackageManager, list[str]], list[Package]]:
     """Split dependencies by manager and sort package install order."""
 
-    def sort_packages(items: list[Package]) -> list[Package]:
-        history: list[Package] = []
-        priority_dict: dict[Package, int] = {package: 1 for package in items}
+    pkg_dict = {package.name: package for package in all_packages}
 
-        def filter_custom_packages(depends: list[str]) -> list[Package]:
-            return list(filter(lambda package: package.name in depends, items))
+    # Recursively resolve all local dependencies (transitive closure)
+    resolved_packages: list[Package] = []
+    visited: set[str] = set()
+    visiting: set[str] = set()
 
-        def give_priority(package: Package, traceback=None) -> int:
-            traceback = traceback or []
-            local_dependencies = filter_custom_packages(package.depends)
-
-            if not local_dependencies or package in history:
-                history.append(package)
-                return priority_dict[package]
-            if priority_dict[package] == -1:
-                raise PackageException(
-                    f"circular dependency detected: {' → '.join(p.name for p in traceback)}"
-                )
-
-            priority_dict[package] = -1
-            computed_priority = (
-                max(give_priority(dep, traceback + [package]) for dep in local_dependencies) + 1
+    def visit(pkg: Package, traceback: list[str]) -> None:
+        if pkg.name in visiting:
+            raise PackageException(
+                f"circular dependency detected: {' → '.join(traceback + [pkg.name])}"
             )
+        if pkg.name in visited:
+            return
 
-            priority_dict[package] = computed_priority
-            history.append(package)
-            return computed_priority
+        visiting.add(pkg.name)
+        for dep in pkg.depends:
+            parts = dep.split(":", 1)
+            pm_name, dep_name = parts if len(parts) == 2 else ("custom", parts[0])
+            if pm_name == "custom" and dep_name in pkg_dict:
+                visit(pkg_dict[dep_name], traceback + [pkg.name])
 
-        for package in priority_dict:
-            give_priority(package)
+        visiting.remove(pkg.name)
+        visited.add(pkg.name)
+        resolved_packages.append(pkg)
 
-        return sorted(priority_dict, key=lambda x: priority_dict[x])
+    for package in packages:
+        if package.name not in visited:
+            visit(package, [])
 
-    def filter_local_packages(depends: list[str]) -> Iterable[Package]:
-        return filter(
-            lambda package: ("custom:" + package.name in depends) or (package.name in depends),
-            all_packages,
-        )
-
-    dependencies = list(chain.from_iterable(filter_local_packages(pkg.depends) for pkg in packages))
-    sorted_packages = sort_packages(list(set(packages + dependencies)))
+    sorted_packages = resolved_packages
     external_dependencies = _get_external_dependencies(sorted_packages)
     ext_dependencies_by_pm = split_packages_by_pm(external_dependencies)
 
@@ -84,7 +74,12 @@ def _get_external_dependencies(packages: list[Package]) -> list[str]:
     packages_names = [package.name for package in packages]
 
     def filter_external_packages(depends: list[str]) -> Iterable[str]:
-        return filter(lambda dep: dep not in packages_names, depends)
+        for dep in depends:
+            parts = dep.split(":", 1)
+            pm_name, dep_name = parts if len(parts) == 2 else ("custom", parts[0])
+            if pm_name == "custom" and dep_name in packages_names:
+                continue
+            yield dep
 
     pm_names = [pm.name for pm in get_package_managers()]
 

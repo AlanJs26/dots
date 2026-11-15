@@ -1,4 +1,4 @@
-﻿"""
+"""
 ARCHDOTS
 help: packages in config.yaml that aren't installed
 flags:
@@ -13,8 +13,8 @@ ARCHDOTS
 args = args  # type: ignore
 
 import sys
-from rich import print
-from archdots.ui.console import print_title
+from rich.text import Text
+from archdots.ui.pager import print_paged
 from archdots.packages.filters import get_pending_packages
 
 pending_packages = {
@@ -26,13 +26,20 @@ if not any(pkgs for pkgs in pending_packages.values()):
     print("there are no pending packages", file=sys.stderr)
     exit()
 
+lines: list[Text] = []
 for name, pkgs in pending_packages.items():
     if not pkgs:
         continue
     if args["filter"] and name not in args["filter"]:
         continue
-    print_title(f"{name}")
     for pkg_name in pkgs:
-        print(pkg_name)
+        line = Text()
+        line.append(name, style="bold cyan")
+        line.append(":", style="white")
+        line.append(pkg_name, style="green")
+        lines.append(line)
+
+if lines:
+    print_paged(*lines, sep="\n")
 
 

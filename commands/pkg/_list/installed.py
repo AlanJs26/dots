@@ -1,4 +1,4 @@
-﻿"""
+"""
 ARCHDOTS
 help: installed (and managed) packages
 flags:
@@ -12,8 +12,8 @@ ARCHDOTS
 # this prevents the language server to throwing warnings
 args = args  # type: ignore
 
-from rich import print
-from archdots.ui.console import print_title
+from rich.text import Text
+from archdots.ui.pager import print_paged
 from archdots.packages.filters import get_managed_packages
 
 packages = {
@@ -21,14 +21,21 @@ packages = {
     for pm, pkgs in get_managed_packages(use_memo=True).items()
 }
 
+lines: list[Text] = []
 for name, pkgs in packages.items():
     if not pkgs:
         continue
     if args["filter"] and name not in args["filter"]:
         continue
 
-    print_title(f"{name}")
     for pkg_name in pkgs:
-        print(pkg_name)
+        line = Text()
+        line.append(name, style="bold cyan")
+        line.append(":", style="white")
+        line.append(pkg_name, style="green")
+        lines.append(line)
+
+if lines:
+    print_paged(*lines, sep="\n")
 
 

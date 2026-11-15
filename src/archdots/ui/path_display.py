@@ -7,7 +7,9 @@ from collections.abc import Iterable
 import subprocess
 
 from rich import print
+from rich.text import Text
 from rich.tree import Tree
+from archdots.ui.pager import print_paged
 
 
 def run_capture(command: list[str]) -> tuple[int, str, str]:
@@ -34,10 +36,10 @@ def print_paths(paths: Iterable[str], use_tree: bool, level: int) -> None:
         return
 
     if not use_tree:
-        print("\n".join(normalized))
+        print_paged("\n".join(normalized))
         return
 
-    tree = Tree("~")
+    tree = Tree(Text("~", style="bold cyan"))
     hierarchy: dict[str, dict] = lambda_dict()
     for path in normalized:
         rel = path[2:] if path.startswith("~/") else path
@@ -50,7 +52,7 @@ def print_paths(paths: Iterable[str], use_tree: bool, level: int) -> None:
             hierarchy = insert_chunk(hierarchy, parts[: idx + 1])
 
     render_hierarchy(tree, hierarchy)
-    print(tree)
+    print_paged(tree)
 
 
 def lambda_dict() -> dict[str, dict]:
@@ -68,6 +70,8 @@ def insert_chunk(tree: dict[str, dict], chunks: list[str]) -> dict[str, dict]:
 
 def render_hierarchy(parent: Tree, hierarchy: dict[str, dict]) -> None:
     for name in sorted(hierarchy):
-        child = parent.add(name)
-        if hierarchy[name]:
+        is_dir = bool(hierarchy[name])
+        label = Text(name, style="bold blue" if is_dir else "green")
+        child = parent.add(label)
+        if is_dir:
             render_hierarchy(child, hierarchy[name])

@@ -1,4 +1,4 @@
-﻿"""
+"""
 ARCHDOTS
 help: open a custom package in default editor
 arguments:
@@ -14,6 +14,7 @@ args = args  # type: ignore
 
 from rich import print
 from archdots.ui.console import print_title
+from archdots.ui.prompts import PromptSession
 from archdots.utils.editors import default_editor
 from archdots.packages.managers import Custom
 
@@ -27,21 +28,14 @@ if name:
         exit()
     selected_package = packages_by_name[name]
 else:
-    import inquirer
-
-    questions = [
-        inquirer.List(
-            "result",
-            message="Choose which package to edit",
-            choices=[pkg.name for pkg in all_packages],
-        ),
-    ]
-    answer = inquirer.prompt(questions) or exit()
-
-    selected_package = (
-        next(filter(lambda pkg: pkg.name == answer["result"], all_packages), None)
-        or exit()
+    session = PromptSession()
+    selected_package = session.choose(
+        message="Choose which package to edit",
+        choices=all_packages,
+        to_str=lambda pkg: pkg.name,
     )
+    if not selected_package:
+        exit()
 
 
 default_editor(selected_package.pkgbuild)

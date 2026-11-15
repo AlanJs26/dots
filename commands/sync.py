@@ -1,4 +1,4 @@
-﻿"""
+"""
 ARCHDOTS
 help: sync packages, files and/or health scripts
 arguments:
@@ -45,7 +45,7 @@ if not requested_type or requested_type == "pkgs":
     had_error = run_archdots("pkg", "_sync") != 0 or had_error
 
 if not requested_type or requested_type == "health":
-    had_error = run_archdots("health", "sync") != 0 or had_error
+    had_error = run_archdots("health", "_sync") != 0 or had_error
 
 exit(1 if had_error else 0)
 

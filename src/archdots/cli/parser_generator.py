@@ -81,8 +81,9 @@ def build_argparser(
             if parent_name_path not in argparse_dict:
                 parser = ArgumentParser(prog=node.name)
             else:
+                add_parser_kwargs = {} if node.name.startswith("_") else {"help": "+"}
                 parser = argparse_dict[parent_name_path]["subparser"].add_parser(
-                    node.name, help="+"
+                    node.name, **add_parser_kwargs
                 )
 
             subparser = parser.add_subparsers(dest=node.name)

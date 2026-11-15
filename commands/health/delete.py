@@ -1,4 +1,4 @@
-﻿"""
+"""
 ARCHDOTS
 help: delete a health script
 arguments:
@@ -7,6 +7,11 @@ arguments:
     type: str
     nargs: "*"
     help: script to delete
+flags:
+  - short: -y
+    long: --yes
+    type: bool
+    help: automatic yes to prompts
 ARCHDOTS
 """
 
@@ -14,14 +19,16 @@ ARCHDOTS
 args = args  # type: ignore
 
 from archdots.ui.console import print_title, title
+from archdots.ui.prompts import PromptSession
 from archdots.packages.package import get_packages
 from archdots.core.exceptions import PackageException
 from rich import print
-from rich.prompt import Confirm
 from archdots.core.constants import HEALTH_FOLDER
 from pathlib import Path
 
 import shutil
+
+session = PromptSession(auto_yes=bool(args.get("yes")))
 
 all_packages = get_packages(HEALTH_FOLDER)
 packages_by_name = {pkg.name: pkg for pkg in all_packages}
@@ -37,31 +44,22 @@ if args["name"]:
             exit()
     selected_packages = [packages_by_name[pkg_name] for pkg_name in args["name"]]
 else:
-    import inquirer
+    selected_packages = session.checkbox(
+        message="Choose health scripts to delete",
+        choices=all_packages,
+        to_str=lambda pkg: pkg.name,
+    )
 
-    questions = [
-        inquirer.Checkbox(
-            "result",
-            message="Choose health scripts to delete",
-            choices=[pkg.name for pkg in all_packages],
-        ),
-    ]
-    answers = inquirer.prompt(questions)
-
-    if not answers:
-        exit()
-
-    selected_packages = [packages_by_name[pkg_name] for pkg_name in answers["result"]]
-
-
-if not selected_packages or not Confirm.ask(
-    title(f'are you sure you want to delete {",".join(pkg.name for pkg in selected_packages)}?'), default=False  # type: ignore
+if not selected_packages or not session.confirm(
+    f'are you sure you want to delete {",".join(pkg.name for pkg in selected_packages)}?', default=False
 ):
     exit()
 
 uninstall_first = False
 if any(pkg.check(supress_output=True) for pkg in selected_packages):
-    uninstall_first = Confirm.ask(title("Do you want to unconfigure the active health scripts before deleting?"), default=True)
+    uninstall_first = session.confirm(
+        "Do you want to unconfigure the active health scripts before deleting?", default=True
+    )
 
 for pkg in selected_packages:
     if uninstall_first and pkg.check(supress_output=True):

@@ -10,6 +10,7 @@ from archdots.packages.managers.registry import get_package_managers
 from archdots.config.manager import ConfigManager
 from archdots.ui.console import warn_console
 from archdots.packages.status import bulk_get_installed
+from archdots.packages.dependencies import split_packages_by_pm
 
 
 _WARNED_CONFLICTS: set[tuple[str, str, str]] = set()
@@ -83,17 +84,55 @@ def _sorted_unique(values: list[str]) -> list[str]:
     return sorted(set(values))
 
 
+def get_dependency_packages(use_memo=True) -> dict[PackageManager, list[str]]:
+    """Return installed packages that are only present as dependencies of custom or health packages."""
+    config = ConfigManager().load(use_cache=use_memo)
+
+    all_deps: list[str] = []
+    for pkg in Custom().get_packages(use_memo=use_memo):
+        all_deps.extend(pkg.depends)
+    for pkg in Health().get_packages(use_memo=use_memo):
+        all_deps.extend(pkg.depends)
+
+    deps_by_pm = split_packages_by_pm(all_deps)
+    package_managers = [pm for pm in get_package_managers() if pm.name not in _IGNORED_PMS]
+    installed_data = bulk_get_installed(package_managers, use_memo, by_user=False)
+
+    dep_packages: dict[PackageManager, list[str]] = {}
+    for pm in package_managers:
+        dep_names = deps_by_pm.get(pm, [])
+        if not dep_names:
+            dep_packages[pm] = []
+            continue
+
+        installed_set = set(installed_data.get(pm.name, []))
+        configured_pkgs = _normalize_pm_list(config, "pkgs", pm.name)
+
+        dep_list = [
+            pkg_name
+            for pkg_name in dep_names
+            if pkg_name in installed_set
+            and not pm.is_managed(pkg_name, configured_pkgs)
+            and not is_package_ignored(config, pm.name, pkg_name)
+        ]
+        dep_packages[pm] = _sorted_unique(dep_list)
+
+    return dep_packages
+
+
 def get_unmanaged_packages(use_memo=True) -> dict[PackageManager, list[str]]:
     config = ConfigManager().load(use_cache=use_memo)
     warn_pkg_ignored_conflicts(config)
 
     package_managers = [pm for pm in get_package_managers() if pm.name not in _IGNORED_PMS]
     installed_data = bulk_get_installed(package_managers, use_memo, by_user=True)
+    dependency_packages = get_dependency_packages(use_memo=use_memo)
 
     unmanaged_packages: dict[PackageManager, list[str]] = {}
     for pm in package_managers:
         installed_pkgs = installed_data.get(pm.name, [])
         configured_pkgs = _normalize_pm_list(config, "pkgs", pm.name)
+        dep_pkgs = set(dependency_packages.get(pm, []))
         
         if pm.name == "deb":
             unmanaged_list = []
@@ -103,6 +142,7 @@ def get_unmanaged_packages(use_memo=True) -> dict[PackageManager, list[str]]:
                 for pkg_name in installed_pkgs
                 if not pm.is_managed(pkg_name, configured_pkgs)
                 and not is_package_ignored(config, pm.name, pkg_name)
+                and pkg_name not in dep_pkgs
             ]
         unmanaged_packages[pm] = _sorted_unique(unmanaged_list)
 
