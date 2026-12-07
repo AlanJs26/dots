@@ -9,6 +9,8 @@ args = args  # type: ignore
 
 import subprocess
 
+from archdots.ui.path_display import filter_chezmoi_diff
+
 
 reverse_diff = subprocess.run(
     ["chezmoi", "diff", "--reverse"],
@@ -22,8 +24,9 @@ if reverse_diff.returncode != 0:
         print(reverse_diff.stderr, end="")
     exit(reverse_diff.returncode)
 
-if reverse_diff.stdout.strip():
-    print(reverse_diff.stdout, end="")
+filtered_diff, _ = filter_chezmoi_diff(reverse_diff.stdout)
+if filtered_diff.strip():
+    print(filtered_diff, end="")
     exit(0)
 
 fallback = subprocess.run(["chezmoi", "git", "--", "diff", "--cached"], check=False)

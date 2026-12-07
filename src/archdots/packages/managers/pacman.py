@@ -14,19 +14,10 @@ class Pacman(PackageManager):
         self.aur_helper = aur_helper
 
     def get_installed(self, use_memo=False, by_user=True) -> list[str]:
-        # all_installed = self._get_all_installed(use_memo)
-        
-        # In pacman, we distinguish by_user (explicitly installed) 
-        # from the full list. Our internal method fetches both once if needed.
-        # But for pacman, it's easier to fetch based on what's requested.
-        # However, to avoid two passes, let's fetch everything and filter.
-        
-        # Actually, let's simplify: if we want to avoid two passes, 
-        # we MUST fetch the superset (all packages) once.
-        
-        # Note: the original code called -Qe for by_user=True.
-        # Let's refactor to fetch all and explicitly installed once.
         return self._get_installed_cached(use_memo, by_user)
+
+    def get_auto_installed(self, use_memo: bool = False) -> list[str]:
+        return self._get_full_system_data(use_memo)["deps"]
 
     @memoize
     def _get_installed_cached(self, use_memo: bool, by_user: bool) -> list[str]:
@@ -43,11 +34,24 @@ class Pacman(PackageManager):
         # Fetch explicitly installed
         user_pkgs = self._run_pacman("-Qe")
         
-        custom_package_names = [pkg.name for pkg in Custom().get_packages(use_memo=use_memo)]
-        
+        custom_package_names = {pkg.name for pkg in Custom().get_packages(use_memo=use_memo)}
+
+        from archdots.config.manager import ConfigManager
+
+        config = ConfigManager().load(use_cache=use_memo)
+        pm_pkgs = config.get("pkgs", {})
+        configured_pacman = {
+            p for p in (pm_pkgs.get("pacman") or []) if isinstance(p, str)
+        } if isinstance(pm_pkgs, dict) else set()
+
+        all_filtered = [p for p in all_pkgs if p not in custom_package_names]
+        all_set = set(all_filtered)
+        user_set = {p for p in user_pkgs if p not in custom_package_names} | (configured_pacman & all_set)
+
         return {
-            "all": [p for p in all_pkgs if p not in custom_package_names],
-            "user": [p for p in user_pkgs if p not in custom_package_names]
+            "all": all_filtered,
+            "user": sorted(user_set),
+            "deps": sorted(all_set - user_set),
         }
 
     def _run_pacman(self, args: str) -> list[str]:

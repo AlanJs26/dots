@@ -22,7 +22,10 @@ import sys
 from rich import print
 from archdots.ui.console import print_title, confirm
 from archdots.packages.managers import Custom
-from archdots.packages.dependencies import split_packages_by_pm, split_external_dependencies
+from archdots.packages.dependencies import (
+    split_packages_by_pm,
+    split_external_dependencies,
+)
 from archdots.config.manager import ConfigManager
 
 auto_yes = bool(args.get("yes"))
@@ -32,6 +35,7 @@ custom_pm = Custom()
 all_custom_pkgs = custom_pm.get_packages()
 pkgs_by_pm = split_packages_by_pm(package_args)
 
+
 def get_package_status_str(pm, pkg_name: str) -> str:
     if pm.name == custom_pm.name:
         pkg_obj = next((p for p in all_custom_pkgs if p.name == pkg_name), None)
@@ -39,6 +43,7 @@ def get_package_status_str(pm, pkg_name: str) -> str:
     else:
         is_installed = pkg_name in pm.get_installed(by_user=False)
     return "[green](installed)[/]" if is_installed else "[red](not installed)[/]"
+
 
 targets = [
     f"[cyan]{pm.name}:{pkg}[/] {get_package_status_str(pm, pkg)}"
@@ -50,7 +55,9 @@ dependencies: list[str] = []
 custom_targets = pkgs_by_pm.get(custom_pm, [])
 if custom_targets:
     filtered_custom = custom_pm._filter_custom_packages(custom_targets, all_custom_pkgs)
-    ext_deps_by_pm, sorted_pkgs = split_external_dependencies(filtered_custom, all_custom_pkgs)
+    ext_deps_by_pm, sorted_pkgs = split_external_dependencies(
+        filtered_custom, all_custom_pkgs
+    )
 
     for pkg in sorted_pkgs:
         if pkg.name not in custom_targets:
@@ -112,31 +119,3 @@ for spec in package_args:
                         if entry not in seen:
                             seen.add(entry)
                             matching_declared.append(entry)
-
-if matching_declared:
-    formatted_declared = "  ".join(f"{pm}:{pkg}" for pm, pkg in matching_declared)
-    should_remove = auto_yes or confirm(
-        f"Do you want to remove the installed package(s) from declaration files ({formatted_declared})?",
-        default=False,
-    )
-    if should_remove:
-        config_mgr = ConfigManager()
-        conf = config_mgr.load()
-        changed = False
-        for pm_name, pkg_name in matching_declared:
-            for section in ("pkgs", "pkg"):
-                if (
-                    section in conf
-                    and isinstance(conf[section], dict)
-                    and pm_name in conf[section]
-                    and isinstance(conf[section][pm_name], list)
-                ):
-                    while pkg_name in conf[section][pm_name]:
-                        conf[section][pm_name].remove(pkg_name)
-                        changed = True
-        if changed:
-            config_mgr.save(conf)
-            print(f"[green]Removed declared package(s): {formatted_declared}[/]")
-
-
-

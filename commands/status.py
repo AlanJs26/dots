@@ -14,6 +14,7 @@ from archdots.packages.managers import Custom
 from archdots.packages.managers.registry import get_package_managers
 from archdots.packages.filters import (
     is_package_ignored,
+    get_dependency_packages,
     get_managed_packages,
     get_unmanaged_packages,
     get_pending_packages,
@@ -62,11 +63,15 @@ unmanaged_packages = 0
 pending_packages = 0
 ignored_packages = 0
 
+dependency_map = get_dependency_packages(use_memo=True)
+dependency_packages = sum(len(v) for v in dependency_map.values())
+
 from archdots.packages.filters import _normalize_pm_list
 
 for pm in package_managers_to_check:
     installed_raw = installed_raw_data.get(pm.name, [])
     installed_filtered = installed_filtered_data.get(pm.name, [])
+    dep_set = set(dependency_map.get(pm, []))
     
     ignored_by_pm = pm.get_ignored_packages(use_memo=True)
 
@@ -86,7 +91,7 @@ for pm in package_managers_to_check:
             continue
         if pm.is_managed(p, configured_list):
             managed_packages += 1
-        elif pm.name != "deb": # NEVER count unmanaged for deb
+        elif pm.name != "deb" and p not in dep_set: # NEVER count unmanaged for deb or dependencies
             unmanaged_packages += 1
             
     for p in pending_list:
@@ -95,22 +100,22 @@ for pm in package_managers_to_check:
         else:
             pending_packages += 1
 
-# Lost candidates: supported custom packages that are neither installed nor in config
+# Registry candidates: supported custom packages that are neither installed nor in config
 custom_installed = set(installed_raw_data.get("custom", []))
 custom_configured = set(_normalize_pm_list(config, "pkgs", "custom"))
 
-lost_candidates = (
+registry_candidates = (
     set(custom_pkg_names_supported)
     .difference(custom_installed)
     .difference(custom_configured)
 )
 
-lost_packages = 0
-for pkg in lost_candidates:
+registry_packages = 0
+for pkg in registry_candidates:
     if is_package_ignored(config, "custom", pkg):
         ignored_packages += 1
     else:
-        lost_packages += 1
+        registry_packages += 1
 
 
 @progress_decorator("health scripts")
@@ -127,31 +132,32 @@ print_title("Packages")
 
 
 def print_aligned(key, value):
-    print("[cyan]{: <11}[/]: [green]{}".format(key, value))
+    print("[cyan]{: <12}[/]: [green]{}".format(key, value))
 
 
 print_aligned("managed", managed_packages)
 print_aligned("unmanaged", unmanaged_packages)
 print_aligned("pending", pending_packages)
-print_aligned("lost", lost_packages)
+print_aligned("dependencies", dependency_packages)
+print_aligned("registry", registry_packages)
 print_aligned("ignored", ignored_packages)
 
 stdout = run("chezmoi managed")
 managed_files = len(stdout.splitlines())
 
-import re
+from archdots.ui.path_display import (
+    normalize_display_path,
+    parse_chezmoi_diff_files,
+    parse_chezmoi_git_paths,
+)
 
 git_stdout = run("chezmoi git -- diff --cached --name-only")
-from_git = [
-    line.strip().replace("dot_", ".").replace("private_", "").replace("executable_", "")
-    for line in git_stdout.splitlines()
-    if line.strip()
-]
+from_git = parse_chezmoi_git_paths(git_stdout)
 
 chezmoi_stdout = run("chezmoi diff")
-from_chezmoi = re.findall(r"diff --git a/(.+?) b/", chezmoi_stdout)
+from_chezmoi = parse_chezmoi_diff_files(chezmoi_stdout)
 
-pending_files = len(set(from_git + from_chezmoi))
+pending_files = len({normalize_display_path(p) for p in (from_git + from_chezmoi)})
 
 
 print("\n[cyan]::[/] Files")

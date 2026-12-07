@@ -88,22 +88,22 @@ if unmanaged_packages and Confirm.ask(
         spec.loader.exec_module(module)
 else:
 
-    lost_packages = set(pkg.name for pkg in Custom().get_packages(True)).difference(
+    registry_packages = set(pkg.name for pkg in Custom().get_packages(True)).difference(
         Custom().get_installed(True)
     )
     if "custom" in config["pkgs"]:
-        lost_packages = lost_packages.difference(config["pkgs"]["custom"])
-    lost_packages = {
+        registry_packages = registry_packages.difference(config["pkgs"]["custom"])
+    registry_packages = {
         pkg
-        for pkg in lost_packages
+        for pkg in registry_packages
         if not is_package_ignored(config, custom_pm_name, pkg)
     }
 
-    if lost_packages:
+    if registry_packages:
         warn_console.print(
             "\nFound packages that have been configured but aren't installed neither listed in config.yaml",
             "To remove this warning, delete those packages or add them to config.yaml\n",
-            f'packages: {", ".join(lost_packages)}',
+            f'packages: {", ".join(registry_packages)}',
             sep="\n",
         )
 

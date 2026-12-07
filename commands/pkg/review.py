@@ -1,6 +1,6 @@
 ﻿"""
 ARCHDOTS
-help: opens a tui to decide what to do with unmanaged, pending and lost packages
+help: opens a tui to decide what to do with unmanaged and pending packages
 ARCHDOTS
 """
 
@@ -118,6 +118,7 @@ class Decision(Enum):
     UNINSTALL = "uninstall"
     IGNORE = "ignore"
     INSTALL = "install"
+    REMOVE = "remove"
     DELETE = "delete"
     SKIP = "skip"
     BACK = "back"
@@ -149,6 +150,7 @@ class Status(Enum):
     ADDED = "add"
     IGNORED = "ignored"
     INSTALLED = "install"
+    REMOVED = "remove"
     DELETED = "delete"
     SKIPPED = "skipped"
 
@@ -156,7 +158,7 @@ class Status(Enum):
 class Kind(Enum):
     UNMANAGED = "unmanaged"
     PENDING = "pending"
-    LOST = "lost"
+    REGISTRY = "registry"
 
 
 class Row(NamedTuple):
@@ -185,17 +187,7 @@ for pm, packages in pending_dict.items():
     for package in packages:
         rows.append(Row(Kind.PENDING, pm.name, package, Status.UNREVIEWED))
 
-lost_packages = set(custom_pkg_names).difference(Custom().get_installed(use_memo=True))
-if "pkgs" in config and "custom" in config["pkgs"]:
-    lost_packages = lost_packages.difference(config["pkgs"]["custom"])
-lost_packages = {
-    pkg
-    for pkg in lost_packages
-    if not is_package_ignored(config, custom_pm_name, pkg)
-}
-
-for package in sorted(lost_packages):
-    rows.append(Row(Kind.LOST, custom_pm_name, package, Status.UNREVIEWED))
+# Registry packages are hidden from review
 
 rows.sort(key=lambda r: (r.kind.value, r.pm, r.pkg))
 
@@ -234,7 +226,7 @@ def generate_table(rows: list[Row], index=0, visible_rows=-1) -> Table:
                 kind_color = "[cyan]"
             case Kind.PENDING:
                 kind_color = "[yellow]"
-            case Kind.LOST:
+            case Kind.REGISTRY:
                 kind_color = "[magenta]"
 
         match status:
@@ -246,6 +238,8 @@ def generate_table(rows: list[Row], index=0, visible_rows=-1) -> Table:
                 status_color = "[magenta]"
             case Status.INSTALLED:
                 status_color = "[green]"
+            case Status.REMOVED:
+                status_color = "[red]"
             case Status.DELETED:
                 status_color = "[red]"
             case Status.SKIPPED:
@@ -273,11 +267,12 @@ def allowed_decisions_for(kind: Kind) -> list[Decision]:
     if kind == Kind.UNMANAGED:
         return [Decision.ADD, Decision.UNINSTALL, Decision.IGNORE, Decision.SKIP]
     if kind == Kind.PENDING:
-        return [Decision.INSTALL, Decision.SKIP]
+        return [Decision.INSTALL, Decision.REMOVE, Decision.SKIP]
     return [Decision.DELETE, Decision.SKIP]
 
 
 row_index = 0
+quit_requested = False
 with Live(
     group, auto_refresh=False, vertical_overflow="visible", transient=True
 ) as live:  # update 4 times a second to feel fluid
@@ -286,7 +281,7 @@ with Live(
         kind, _, _, _ = row
         row_actions = allowed_decisions_for(kind)
 
-        panel.title = row.pkg
+        panel.title = f"{row.pkg} ({row_index}/{len(rows)})"
         panel.renderable = "[white]" + "  ".join(
             make_option(decision.value)
             for decision in [*row_actions, Decision.QUIT]
@@ -305,6 +300,8 @@ with Live(
                 rows[row_index] = Row(row.kind, row.pm, row.pkg, Status.IGNORED)
             case Decision.INSTALL:
                 rows[row_index] = Row(row.kind, row.pm, row.pkg, Status.INSTALLED)
+            case Decision.REMOVE:
+                rows[row_index] = Row(row.kind, row.pm, row.pkg, Status.REMOVED)
             case Decision.DELETE:
                 rows[row_index] = Row(row.kind, row.pm, row.pkg, Status.DELETED)
             case Decision.SKIP:
@@ -314,7 +311,8 @@ with Live(
                 group.renderables[0] = generate_table(rows, row_index, VISIBLE_ROWS)
                 continue
             case Decision.QUIT:
-                exit()
+                quit_requested = True
+                break
             case Decision.INVALID:
                 if row.status == Status.UNREVIEWED:
                     continue
@@ -325,41 +323,25 @@ with Live(
         row_index += 1
         group.renderables[0] = generate_table(rows, row_index, VISIBLE_ROWS)
 
+if quit_requested:
+    has_decisions = any(row.status != Status.UNREVIEWED for row in rows)
+    if not has_decisions or not confirm("Apply partial decisions?", default=False):
+        exit()
+
 
 error_happened = False
 unmanaged_rows = [row for row in rows if row.kind == Kind.UNMANAGED]
 pending_rows = [row for row in rows if row.kind == Kind.PENDING]
-lost_rows = [row for row in rows if row.kind == Kind.LOST]
+registry_rows = [row for row in rows if row.kind == Kind.REGISTRY]
 
 packages_to_uninstall = [row for row in unmanaged_rows if row.status == Status.UNINSTALLED]
-
-if packages_to_uninstall:
-    print_title(
-        f'about to uninstall the following packages: [cyan]{"  ".join(f"{row.pm}:{row.pkg}" for row in packages_to_uninstall)}'
-    )
-    if confirm("Proceed?", default=True):
-        for pm_name, grouped_rows in itertools.groupby(
-            packages_to_uninstall, lambda row: row.pm
-        ):
-            pkgs = [row.pkg for row in grouped_rows]
-            error_happened = not pm_by_name[pm_name].uninstall(pkgs) or error_happened
-
 packages_to_add = [row for row in unmanaged_rows if row.status == Status.ADDED]
 packages_to_ignore = [row for row in unmanaged_rows if row.status == Status.IGNORED]
 packages_to_install = [row for row in pending_rows if row.status == Status.INSTALLED]
-packages_to_delete = [row for row in lost_rows if row.status == Status.DELETED]
+packages_to_remove = [row for row in pending_rows if row.status == Status.REMOVED]
+packages_to_delete = [row for row in registry_rows if row.status == Status.DELETED]
 
-if packages_to_install:
-    print_title(
-        f'about to install the following pending packages: [cyan]{"  ".join(f"{row.pm}:{row.pkg}" for row in packages_to_install)}'
-    )
-    if confirm("Proceed?", default=True):
-        for pm_name, grouped_rows in itertools.groupby(
-            packages_to_install, lambda row: row.pm
-        ):
-            pkgs = [row.pkg for row in grouped_rows]
-            error_happened = not pm_by_name[pm_name].install(pkgs) or error_happened
-
+# 1. Update configuration files first (lowest risk)
 if "pkgs" not in config:
     config["pkgs"] = {}
 
@@ -369,6 +351,13 @@ for pm_name, grouped_rows in itertools.groupby(packages_to_add, lambda row: row.
     pkgs = [row.pkg for row in grouped_rows]
     config["pkgs"][pm_name].extend(pkgs)
     config["pkgs"][pm_name] = sorted(set(config["pkgs"][pm_name]))
+
+for pm_name, grouped_rows in itertools.groupby(packages_to_remove, lambda row: row.pm):
+    if pm_name in config["pkgs"]:
+        pkgs_to_remove = {row.pkg for row in grouped_rows}
+        config["pkgs"][pm_name] = [
+            pkg for pkg in config["pkgs"][pm_name] if pkg not in pkgs_to_remove
+        ]
 
 if "ignored_pkgs" not in config:
     config["ignored_pkgs"] = {}
@@ -380,17 +369,41 @@ for pm_name, grouped_rows in itertools.groupby(packages_to_ignore, lambda row: r
     config["ignored_pkgs"][pm_name].extend(pkgs)
     config["ignored_pkgs"][pm_name] = sorted(set(config["ignored_pkgs"][pm_name]))
 
+ConfigManager().save(config)
+
+# 2. Install pending packages
+if packages_to_install:
+    print_title(
+        f'about to install the following pending packages: [cyan]{"  ".join(f"{row.pm}:{row.pkg}" for row in packages_to_install)}'
+    )
+    if confirm("Proceed?", default=True):
+        for pm_name, grouped_rows in itertools.groupby(
+            packages_to_install, lambda row: row.pm
+        ):
+            pkgs = [row.pkg for row in grouped_rows]
+            error_happened = not pm_by_name[pm_name].install(pkgs) or error_happened
+
+# 3. Uninstall and delete packages last (highest risk)
+if packages_to_uninstall:
+    print_title(
+        f'about to uninstall the following packages: [cyan]{"  ".join(f"{row.pm}:{row.pkg}" for row in packages_to_uninstall)}'
+    )
+    if confirm("Proceed?", default=True):
+        for pm_name, grouped_rows in itertools.groupby(
+            packages_to_uninstall, lambda row: row.pm
+        ):
+            pkgs = [row.pkg for row in grouped_rows]
+            error_happened = not pm_by_name[pm_name].uninstall(pkgs) or error_happened
+
 if packages_to_delete:
     print_title(
-        f'about to delete the following lost packages: [cyan]{"  ".join(row.pkg for row in packages_to_delete)}'
+        f'about to delete the following registry packages: [cyan]{"  ".join(row.pkg for row in packages_to_delete)}'
     )
     if confirm("Proceed?", default=True):
         for row in packages_to_delete:
             package_path = Path(PACKAGES_FOLDER) / row.pkg
             if package_path.is_dir():
                 shutil.rmtree(package_path)
-
-ConfigManager().save(config)
 
 if packages_to_uninstall:
     print(f"[red]{len(packages_to_uninstall)} packages uninstalled")
@@ -400,8 +413,10 @@ if packages_to_ignore:
     print(f"[magenta]{len(packages_to_ignore)} packages ignored")
 if packages_to_install:
     print(f"[green]{len(packages_to_install)} pending packages installed")
+if packages_to_remove:
+    print(f"[red]{len(packages_to_remove)} pending packages removed from config")
 if packages_to_delete:
-    print(f"[red]{len(packages_to_delete)} lost packages deleted")
+    print(f"[red]{len(packages_to_delete)} registry packages deleted")
 
 if error_happened:
     warn_console.print(

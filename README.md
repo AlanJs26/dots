@@ -127,9 +127,9 @@ Packages can be in one of four states:
 |Managed|✅|✅|
 |Unmanaged|✅|❌|
 |Pending|❌|✅|
-|Lost|❌|❌|
+|Registry|❌|❌|
 
-> ⚠️ The **Lost** state only applies to custom packages.
+> ⚠️ The **Registry** state only applies to custom packages.
 
 For an ideal setup, all packages should be in the **Managed** state.
 

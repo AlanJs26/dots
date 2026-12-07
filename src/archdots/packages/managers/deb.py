@@ -27,7 +27,15 @@ class Deb(PackageManager):
     @progress_decorator("deb packages")
     @memoize
     def _get_installed_cached(self, use_memo: bool) -> list[str]:
-        command = "dpkg-query -f '${binary:Package}\n' -W"
+        arch_proc = subprocess.run(
+            ["dpkg", "--print-architecture"],
+            capture_output=True,
+            text=True,
+        )
+        arch = arch_proc.stdout.strip() if arch_proc.returncode == 0 and arch_proc.stdout.strip() else "amd64"
+        arch_suffix = f":{arch}"
+
+        command = "dpkg-query -f '${binary:Package}\\t${db:Status-Status}\\n' -W"
         process = subprocess.Popen(
             command,
             stdout=subprocess.PIPE,
@@ -38,7 +46,12 @@ class Deb(PackageManager):
         stdout_data, _ = process.communicate()
         if process.returncode != 0:
             return []
-        return [line.strip() for line in stdout_data.splitlines() if line.strip()]
+        installed: list[str] = []
+        for line in stdout_data.splitlines():
+            parts = line.split("\t")
+            if len(parts) == 2 and parts[1].strip() == "installed":
+                installed.append(parts[0].strip().removesuffix(arch_suffix))
+        return installed
 
     def is_installed(self, package: str, use_memo: bool = False) -> bool:
         name = package.split("@", 1)[0]

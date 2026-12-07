@@ -109,3 +109,7 @@ class PackageManager(ABC, metaclass=SingletonMeta):
         Used to resolve priority conflicts between managers (e.g. Apt ignoring Deb packages).
         """
         return set()
+
+    def get_auto_installed(self, use_memo: bool = False) -> list[str]:
+        """Get list of packages installed automatically or serving purely as dependencies."""
+        return []

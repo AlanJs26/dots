@@ -7,6 +7,11 @@ arguments:
     type: str
     choices: ['pkgs', 'files', 'health']
     help: specify type of synching. Leave empty for both
+  - name: extra
+    required: false
+    type: str
+    nargs: "*"
+    help: extra arguments
 flags:
   - long: --commit
     type: bool
@@ -22,7 +27,6 @@ import sys
 from pathlib import Path
 
 from archdots.core.constants import MODULE_PATH
-
 
 runner_path = Path(MODULE_PATH) / "runner.py"
 
@@ -42,11 +46,9 @@ if not requested_type or requested_type == "files":
     had_error = run_archdots(*file_args) != 0 or had_error
 
 if not requested_type or requested_type == "pkgs":
-    had_error = run_archdots("pkg", "_sync") != 0 or had_error
+    had_error = run_archdots("pkg", "_sync", *args["extra"]) != 0 or had_error
 
 if not requested_type or requested_type == "health":
-    had_error = run_archdots("health", "_sync") != 0 or had_error
+    had_error = run_archdots("health", "_sync", *args["extra"]) != 0 or had_error
 
 exit(1 if had_error else 0)
-
-
