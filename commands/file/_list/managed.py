@@ -20,10 +20,11 @@ ARCHDOTS
 # this prevents the language server to throwing warnings
 args = args  # type: ignore
 
+import os
 from archdots.ui.path_display import line_paths, print_paths, run_capture
 
 
-folders = args["folder"] if args["folder"] else []
+folders = [os.path.expanduser(p) for p in args["folder"]] if args["folder"] else []
 level = args["level"] if args["level"] else 99
 
 returncode, stdout, stderr = run_capture(["chezmoi", "managed", *folders])

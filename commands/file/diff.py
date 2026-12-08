@@ -9,15 +9,21 @@ args = args  # type: ignore
 
 import subprocess
 
+from archdots.core.exceptions import CommandException
 from archdots.ui.path_display import filter_chezmoi_diff
 
 
-reverse_diff = subprocess.run(
-    ["chezmoi", "diff", "--reverse"],
-    check=False,
-    capture_output=True,
-    text=True,
-)
+try:
+    reverse_diff = subprocess.run(
+        ["chezmoi", "diff", "--reverse"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+except FileNotFoundError as exc:
+    raise CommandException(
+        'chezmoi is not installed. Run "dots init" to install it and setup your repository'
+    ) from exc
 
 if reverse_diff.returncode != 0:
     if reverse_diff.stderr:

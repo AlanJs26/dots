@@ -113,8 +113,13 @@ install_dots() {
 
     tar -xzf "$TAR_PATH" -C "$SRC_ROOT"
 
-    PROJECT_DIR="$(find "$SRC_ROOT" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-    if [ -z "$PROJECT_DIR" ]; then
+    if [ -f "$SRC_ROOT/pyproject.toml" ]; then
+        PROJECT_DIR="$SRC_ROOT"
+    else
+        PYPROJECT_PATH="$(find "$SRC_ROOT" -maxdepth 2 -name pyproject.toml | head -n 1)"
+        PROJECT_DIR="$(dirname "$PYPROJECT_PATH")"
+    fi
+    if [ -z "$PROJECT_DIR" ] || [ ! -f "$PROJECT_DIR/pyproject.toml" ]; then
         echo "Could not find extracted project directory." >&2
         exit 1
     fi

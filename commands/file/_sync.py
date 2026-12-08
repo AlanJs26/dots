@@ -20,16 +20,24 @@ from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 
 from archdots.config.manager import ConfigManager
+from archdots.core.exceptions import CommandException
 from archdots.ui.console import title
 
 
 def run_command(command: list[str], capture_output=False, text=False) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        command,
-        check=False,
-        capture_output=capture_output,
-        text=text,
-    )
+    try:
+        return subprocess.run(
+            command,
+            check=False,
+            capture_output=capture_output,
+            text=text,
+        )
+    except FileNotFoundError as exc:
+        if command and command[0] == "chezmoi":
+            raise CommandException(
+                'chezmoi is not installed. Run "dots init" to install it and setup your repository'
+            ) from exc
+        raise CommandException(f"Required command not found: {command[0]}") from exc
 
 
 def commit_changes():
@@ -39,7 +47,15 @@ def commit_changes():
         if not Confirm.ask(title(f"use default message: {message}?"), default=True):
             while not (message := Prompt.ask(title("new message"))):
                 pass
-        commit_result = run_command(["chezmoi", "git", "--", "commit", "-m", message])
+        git_identity_args: list[str] = []
+        name_cp = run_command(["chezmoi", "git", "--", "config", "user.name"], capture_output=True, text=True)
+        email_cp = run_command(["chezmoi", "git", "--", "config", "user.email"], capture_output=True, text=True)
+        if not (name_cp.stdout or "").strip():
+            git_identity_args.extend(["-c", "user.name=archdots"])
+        if not (email_cp.stdout or "").strip():
+            git_identity_args.extend(["-c", "user.email=archdots@localhost"])
+
+        commit_result = run_command(["chezmoi", "git", "--", *git_identity_args, "commit", "-m", message])
         if commit_result.returncode != 0:
             return commit_result.returncode
 

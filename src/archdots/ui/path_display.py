@@ -12,6 +12,7 @@ from rich import print
 from rich.text import Text
 from rich.tree import Tree
 from archdots.core.constants import CHEZMOI_FOLDER
+from archdots.core.exceptions import CommandException
 from archdots.ui.pager import print_paged
 
 
@@ -182,7 +183,14 @@ def parse_chezmoi_git_paths(stdout: str) -> list[str]:
 
 
 def run_capture(command: list[str]) -> tuple[int, str, str]:
-    process = subprocess.run(command, check=False, capture_output=True, text=True)
+    try:
+        process = subprocess.run(command, check=False, capture_output=True, text=True)
+    except FileNotFoundError as exc:
+        if command and command[0] == "chezmoi":
+            raise CommandException(
+                'chezmoi is not installed. Run "dots init" to install it and setup your repository'
+            ) from exc
+        raise CommandException(f"Required command not found: {command[0]}") from exc
     return process.returncode, process.stdout, process.stderr
 
 
@@ -192,8 +200,13 @@ def line_paths(stdout: str) -> list[str]:
 
 def normalize_display_path(path: str) -> str:
     fixed = path.strip().replace("\\", "/")
+    home_str = str(Path.home()).replace("\\", "/").rstrip("/")
     if fixed.startswith("~/"):
         return fixed
+    if fixed == home_str:
+        return "~"
+    if fixed.startswith(home_str + "/"):
+        return "~" + fixed[len(home_str) :]
     if fixed.startswith("/"):
         return f"~{fixed}"
     while fixed.startswith("./"):

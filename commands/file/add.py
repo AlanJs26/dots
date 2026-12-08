@@ -16,8 +16,14 @@ args = args  # type: ignore
 import os
 import subprocess
 
+from archdots.core.exceptions import CommandException
 
 target_files = [os.path.expanduser(path) for path in args["target_files"]]
-result = subprocess.run(["chezmoi", "add", *target_files], check=False)
+try:
+    result = subprocess.run(["chezmoi", "add", *target_files], check=False)
+except FileNotFoundError as exc:
+    raise CommandException(
+        'chezmoi is not installed. Run "dots init" to install it and setup your repository'
+    ) from exc
 exit(result.returncode)
 

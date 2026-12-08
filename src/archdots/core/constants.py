@@ -56,17 +56,40 @@ else:
     share_path = Path.home() / ".local" / "share" / "archdots"
     MODULE_PATH = str(share_path)
 
-    if not share_path.is_dir():
-        share_path.parent.mkdir(parents=True, exist_ok=True)
+    stamp_file = share_path / ".stamp"
+    try:
+        pkg_version = Distribution.from_name("archdots").version
+    except PackageNotFoundError:
+        pkg_version = "0.0.0"
+    init_mtime = Path(archdots.__file__).stat().st_mtime_ns
+    expected_stamp = f"{pkg_version}:{init_mtime}"
+
+    current_stamp = ""
+    if stamp_file.is_file():
+        try:
+            current_stamp = stamp_file.read_text(encoding="utf-8").strip()
+        except OSError:
+            current_stamp = ""
+
+    if not share_path.is_dir() or current_stamp != expected_stamp:
+        share_path.mkdir(parents=True, exist_ok=True)
 
         resource_root = resources.files("archdots")
-
         resource_list = ["commands", "chezmoi_template", "default_packages"]
 
         for resource_path in resource_list:
+            target_dir = share_path / resource_path
+            if target_dir.exists():
+                shutil.rmtree(target_dir)
             res = resource_root.joinpath(resource_path)
 
             with resources.as_file(res) as real_path:
-                shutil.copytree(
-                    real_path, share_path / resource_path, dirs_exist_ok=True
-                )
+                shutil.copytree(real_path, target_dir, dirs_exist_ok=True)
+
+        stamp_file.write_text(expected_stamp, encoding="utf-8")
+
+        cache_dir = Path(CACHE_FOLDER)
+        for cache_name in ("command_tree.json", "metadata_dict.json"):
+            cache_file = cache_dir / cache_name
+            if cache_file.is_file():
+                cache_file.unlink()

@@ -24,15 +24,10 @@ args = args  # type: ignore
 
 import subprocess
 import sys
-from pathlib import Path
-
-from archdots.core.constants import MODULE_PATH
-
-runner_path = Path(MODULE_PATH) / "runner.py"
 
 
 def run_archdots(*command_parts: str) -> int:
-    command = [sys.executable, str(runner_path), *command_parts]
+    command = [sys.executable, "-m", "archdots", *command_parts]
     return subprocess.run(command, check=False).returncode
 
 

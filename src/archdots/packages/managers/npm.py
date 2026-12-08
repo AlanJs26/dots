@@ -17,9 +17,13 @@ class Npm(PackageManager):
     def get_installed(self, use_memo=False, by_user=True) -> list[str]:
         pkg_names = self._get_all_installed(use_memo)
 
-        # Usually npm and corepack are installed globally by default, we can exclude them if by_user is True
+        # Exclude default/system tools bundled globally with npm/nodejs distros
         if by_user:
-            pkg_names = [p for p in pkg_names if p not in ["npm", "corepack"]]
+            pkg_names = [
+                p
+                for p in pkg_names
+                if p not in {"npm", "corepack", "node-gyp", "nopt", "semver"}
+            ]
 
         return pkg_names
 

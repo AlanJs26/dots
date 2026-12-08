@@ -15,9 +15,15 @@ args = args  # type: ignore
 
 import subprocess
 
+from archdots.core.exceptions import CommandException
 
 git_args = args["args"] if args["args"] else []
-result = subprocess.run(["chezmoi", "git", "--", *git_args], check=False)
+try:
+    result = subprocess.run(["chezmoi", "git", "--", *git_args], check=False)
+except FileNotFoundError as exc:
+    raise CommandException(
+        'chezmoi is not installed. Run "dots init" to install it and setup your repository'
+    ) from exc
 exit(result.returncode)
 
 

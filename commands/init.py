@@ -27,6 +27,16 @@ from shutil import which
 NON_INTERACTIVE = os.environ.get("ARCHDOTS_ASSUME_YES", "0").lower() in ("1", "true", "yes") or not sys.stdin.isatty()
 
 
+def ensure_local_bin_in_path():
+    local_bin = str(Path.home() / ".local" / "bin")
+    path_entries = os.environ.get("PATH", "").split(os.pathsep)
+    if local_bin not in path_entries:
+        os.environ["PATH"] = f"{local_bin}{os.pathsep}{os.environ.get('PATH', '')}" if os.environ.get("PATH") else local_bin
+
+
+ensure_local_bin_in_path()
+
+
 def ask_confirm(message, default=False):
     if NON_INTERACTIVE:
         return default
@@ -132,6 +142,7 @@ if default_pkgs:
             warn_console.print("Some packages failed to install:")
             for name, err in failed:
                 warn_console.print(f" - {name}: {err}")
+    ensure_local_bin_in_path()
 
 if os.path.isdir(Path(CHEZMOI_FOLDER) / ".git"):
     print_title(f'chezmoi folder already exists at "{CHEZMOI_FOLDER}"', color="yellow")
@@ -167,6 +178,8 @@ if CHEZMOI_AVAILABLE:
         target_config = CHEZMOI_PATH / cfg_src.stem
         if cfg_src.exists() and cfg_src.is_dir():
             copy_tree_non_destructive(cfg_src, target_config, overwrite=False)
+            if not cfg_src.is_symlink():
+                shutil.rmtree(cfg_src)
         else:
             os.makedirs(target_config, exist_ok=True)
         
@@ -183,11 +196,19 @@ if CHEZMOI_AVAILABLE:
             if which("git"):
                 try:
                     run_cmd(["git", "add", "."], cwd=str(CHEZMOI_PATH))
+                    git_identity_args = []
+                    name_cp = run_cmd(["git", "config", "user.name"], cwd=str(CHEZMOI_PATH), check=False, capture_output=True)
+                    email_cp = run_cmd(["git", "config", "user.email"], cwd=str(CHEZMOI_PATH), check=False, capture_output=True)
+                    if not (name_cp.stdout or "").strip():
+                        git_identity_args.extend(["-c", "user.name=archdots"])
+                    if not (email_cp.stdout or "").strip():
+                        git_identity_args.extend(["-c", "user.email=archdots@localhost"])
+
                     # commit may fail if there is nothing to commit; try emoji msg then fallback
-                    cp = run_cmd(["git", "commit", "-m", ":tada: Init chezmoi"], cwd=str(CHEZMOI_PATH), check=False, capture_output=True)
+                    cp = run_cmd(["git", *git_identity_args, "commit", "-m", ":tada: Init chezmoi"], cwd=str(CHEZMOI_PATH), check=False, capture_output=True)
                     if cp.returncode != 0:
                         # try ASCII fallback
-                        run_cmd(["git", "commit", "-m", "Init chezmoi"], cwd=str(CHEZMOI_PATH), check=False)
+                        run_cmd(["git", *git_identity_args, "commit", "-m", "Init chezmoi"], cwd=str(CHEZMOI_PATH), check=False)
                 except CommandException:
                     warn_console.print("git commit failed — repository may have no changes or git is not fully initialized")
 
@@ -213,7 +234,7 @@ if CHEZMOI_AVAILABLE:
 
             # apply chezmoi changes
             try:
-                run_cmd(["chezmoi", "apply", "-v"], cwd=str(CHEZMOI_PATH), check=False)
+                run_cmd(["chezmoi", "apply", "--force", "-v"], cwd=str(CHEZMOI_PATH), check=False)
             except CommandException:
                 warn_console.print("'chezmoi apply' failed — check chezmoi output for details")
         finally:
@@ -232,9 +253,20 @@ if CHEZMOI_AVAILABLE:
                 raise CommandException(f"chezmoi init failed: {e}")
 
         if ask_confirm("continue?", default=True):
+            cfg_src = Path(CONFIG_FOLDER).expanduser()
+            if cfg_src.exists() and not cfg_src.is_symlink():
+                entries = {p.name for p in cfg_src.iterdir()} if cfg_src.is_dir() else set()
+                if not entries or entries == {"config.yaml"}:
+                    shutil.rmtree(cfg_src)
+                else:
+                    backup_path = cfg_src.with_name(f"{cfg_src.name}.bak")
+                    if not backup_path.exists():
+                        shutil.move(str(cfg_src), str(backup_path))
+                    else:
+                        shutil.rmtree(cfg_src)
             warn_console.print("running 'chezmoi init --apply' this may take a while...")
             try:
-                run_cmd(["chezmoi", "init", "--apply", git_origin])
+                run_cmd(["chezmoi", "init", "--apply", "--force", git_origin])
             except CommandException as e:
                 raise CommandException(f"chezmoi init failed: {e}")
 else:

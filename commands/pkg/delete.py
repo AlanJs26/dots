@@ -68,12 +68,16 @@ for pkg in selected_packages:
             raise PackageException(f"Could not uninstall {pkg.name}")
     print(f'[red]removing "{Path(pkg.pkgbuild).parent}"')
     shutil.rmtree(Path(pkg.pkgbuild).parent)
-    if (
-        "pkg" in settings
-        and "custom" in settings["pkg"]
-        and pkg.name in settings["pkg"]["custom"]
-    ):
-        settings["pkg"]["custom"].remove(pkg.name)
+    for section in ("pkgs", "pkg"):
+        if (
+            section in settings
+            and isinstance(settings[section], dict)
+            and "custom" in settings[section]
+            and isinstance(settings[section]["custom"], list)
+            and pkg.name in settings[section]["custom"]
+        ):
+            while pkg.name in settings[section]["custom"]:
+                settings[section]["custom"].remove(pkg.name)
 
 ConfigManager().save(settings)
 
