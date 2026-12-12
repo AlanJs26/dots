@@ -217,13 +217,13 @@ class Apt(PackageManager):
             p for p in (pm_pkgs.get("apt") or []) if isinstance(p, str)
         } if isinstance(pm_pkgs, dict) else set()
 
-        ignored = self.get_ignored_packages(use_memo=use_memo)
+        ignored = self.get_ignored_packages(use_memo=use_memo) - configured_apt
         installed_names = set(pkgs.keys()) - ignored
 
         raw_deps = ((auto_pkgs & installed_names) | has_external_rdep | cycle_secondary_deps | lib_pkgs) & installed_names
         dep_pkgs = sorted(raw_deps - base_os - configured_apt)
         user_pkgs = sorted((installed_names - raw_deps - base_os) | (configured_apt & installed_names))
-        all_pkgs = sorted(installed_names)
+        all_pkgs = sorted(pkgs.keys())
 
         return {
             "all": all_pkgs,

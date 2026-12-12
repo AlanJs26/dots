@@ -117,16 +117,28 @@ def git_remotes(cwd):
     except Exception:
         return set()
 
-with transient_progress("checking packages"):
-    default_pkgs = [
-        pkg
-        for pkg in get_packages(Path(MODULE_PATH) / "default_packages")
-        if not pkg.check(supress_output=True)
-    ]
-    ext_dependencies_by_pm, sorted_packages = split_external_dependencies(
-        default_pkgs, default_pkgs
-    )
-    default_pkgs = sorted_packages
+skip_default_packages = False
+_cfg_file = Path(CONFIG_FOLDER) / "config.yaml"
+if _cfg_file.is_file():
+    from archdots.config.manager import ConfigManager
+
+    try:
+        skip_default_packages = ConfigManager().load().get("default_packages") is False
+    except Exception:
+        skip_default_packages = False
+
+default_pkgs = []
+if not skip_default_packages:
+    with transient_progress("checking packages"):
+        default_pkgs = [
+            pkg
+            for pkg in get_packages(Path(MODULE_PATH) / "default_packages")
+            if not pkg.check(supress_output=True)
+        ]
+        ext_dependencies_by_pm, sorted_packages = split_external_dependencies(
+            default_pkgs, default_pkgs
+        )
+        default_pkgs = sorted_packages
 
 if default_pkgs:
     warn_console.print(

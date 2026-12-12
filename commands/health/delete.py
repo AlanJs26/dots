@@ -20,6 +20,8 @@ args = args  # type: ignore
 
 from archdots.ui.console import print_title, title
 from archdots.ui.prompts import PromptSession
+from archdots.config.manager import ConfigManager
+from archdots.core.constants import CONFIG_FOLDER
 from archdots.packages.managers.health import Health
 from archdots.core.exceptions import PackageException
 from rich import print
@@ -60,6 +62,10 @@ if any(pkg.check(supress_output=True) for pkg in selected_packages):
         "Do you want to unconfigure the active health scripts before deleting?", default=True
     )
 
+config_file = Path(CONFIG_FOLDER) / "config.yaml"
+settings = ConfigManager().load() if config_file.is_file() else {}
+settings_changed = False
+
 for pkg in selected_packages:
     if uninstall_first and pkg.check(supress_output=True):
         print(f'[red]unconfiguring "{pkg.name}"')
@@ -67,5 +73,15 @@ for pkg in selected_packages:
             raise PackageException(f"Could not unconfigure {pkg.name}")
     print(f'[red]removing "{Path(pkg.pkgbuild).parent}"')
     shutil.rmtree(Path(pkg.pkgbuild).parent)
+    if (
+        isinstance(settings.get("health"), list)
+        and pkg.name in settings["health"]
+    ):
+        while pkg.name in settings["health"]:
+            settings["health"].remove(pkg.name)
+        settings_changed = True
+
+if settings_changed:
+    ConfigManager().save(settings)
 
 

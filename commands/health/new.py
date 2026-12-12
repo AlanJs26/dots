@@ -102,8 +102,23 @@ all_packages = Custom().get_packages()
 all_health = Health().get_packages()
 package_managers = get_package_managers()
 
+pkg_url = ""
+pkg_sources = []
+
 if args.get("depends") is not None:
     pkg_dependencies = args["depends"]
+    new_pkg = Package(
+        pkg_name,
+        pkg_description,
+        pkg_url,
+        pkg_dependencies,
+        pkg_sources,
+        str(effective_health_folder / pkg_name / "PKGBUILD"),
+        ["check", "install", "uninstall"],
+        platform=selected_platform,
+        kind="health",
+    )
+    are_custom_packages_valid(all_packages, all_health_packages=[*all_health, new_pkg])
 else:
     print_title("Dependencies")
     print(
@@ -124,29 +139,25 @@ else:
         )
     print("\nleave empty for no dependencies")
 
-    first_dep = session.ask("dependency name")
-    pkg_dependencies = list(filter(str, [first_dep])) if first_dep else []
-    while pkg_dependencies and session.confirm("there are any additional dependencies?", default=False):
-        additional_dep = session.ask("dependency name")
-        if additional_dep:
-            pkg_dependencies.append(additional_dep)
-
-pkg_url = ""
-pkg_sources = []
-
-new_pkg = Package(
-    pkg_name,
-    pkg_description,
-    pkg_url,
-    pkg_dependencies,
-    pkg_sources,
-    str(effective_health_folder / pkg_name / "PKGBUILD"),
-    ["check", "install", "uninstall"],
-    platform=selected_platform,
-    kind="health",
-)
-
-are_custom_packages_valid(all_packages, all_health_packages=[*all_health, new_pkg])
+    while True:
+        deps_input = session.ask("dependencies (comma-separated)")
+        pkg_dependencies = [d.strip() for d in deps_input.split(",") if d.strip()] if deps_input else []
+        new_pkg = Package(
+            pkg_name,
+            pkg_description,
+            pkg_url,
+            pkg_dependencies,
+            pkg_sources,
+            str(effective_health_folder / pkg_name / "PKGBUILD"),
+            ["check", "install", "uninstall"],
+            platform=selected_platform,
+            kind="health",
+        )
+        try:
+            are_custom_packages_valid(all_packages, all_health_packages=[*all_health, new_pkg])
+            break
+        except Exception as e:
+            print(f"[red]Error:[/] {e}")
 
 new_pkgbuild = generate_pkgbuild_template(
     pkg_name=pkg_name,

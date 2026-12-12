@@ -56,3 +56,8 @@
 - `default_packages/`: Pre-defined PKGBUILDs for essential tools.
 - `pyproject.toml`: Dependency and build configuration.
 - `runner.py`: Convenient entry point for development.
+
+## Documentation
+
+- **Keep docs in sync:** Whenever you make code changes that affect CLI commands, flags, configuration (`config.yaml`), `PKGBUILD`/health script specs, or user-facing behavior, update the documentation to match.
+- **Repository location:** The documentation is **not** inside this repository—it lives in a separate repository, most likely at `../dots_docs` relative to `dots`.

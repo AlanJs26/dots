@@ -17,7 +17,6 @@ def generate_pkgbuild_template(
     optional_section = ""
     if not is_health_script:
         optional_section = """
-# Optional: custom helper variables and functions must start with '_' (e.g. _version='1.0', _helper() { ... })
 # Optional: update() runs instead of install() when running install on an already-installed package
 # update() {
 #     echo "updating..."
@@ -33,6 +32,10 @@ def generate_pkgbuild_template(
 description='{pkg_description.replace("'", "\\'")}'
 url='{pkg_url.replace("'", "\\'")}'
 depends=({' '.join(f"'{dep}'" for dep in pkg_dependencies)})
+# Packages that trigger this {item_type} when installed/managed (e.g. ('apt:curl' 'custom:foo'))
+# inverse_depends=()
+# Dependencies that must already be installed before this {item_type} can be installed
+# installed_dependencies=()
 source=({' '.join(f"'{source}'" for source in pkg_sources)})
 # source_on_check=false
 # asks user for elevated privileges
@@ -47,6 +50,8 @@ platform='{platform}'
 # $PKGPATH has the path to folder containing this file 
 
 # You can add the suffix "_powershell" to the functions in order to run them using powershell
+# Custom helper variables and functions must start with '_' (e.g. _version='1.0', _helper() {{ ... }})
+# to avoid warnings about unknown PKGBUILD symbols.
 
 # This function is used to {action_install}
 install() {{

@@ -19,6 +19,7 @@ args = args  # type: ignore
 
 from rich import print
 
+from archdots.config.manager import ConfigManager
 from archdots.core.constants import HEALTH_FOLDER
 from archdots.packages.managers.health import Health
 import os
@@ -34,6 +35,10 @@ if args["name"]:
             print(f'unknown health script "{name}"')
             exit()
     packages = [packages_by_name[pkg_name] for pkg_name in args["name"]]
+else:
+    config = ConfigManager().load()
+    managed_health = set(config.get("health") or []) if isinstance(config.get("health"), list) else set()
+    packages = [pkg for pkg in packages if pkg.name in managed_health]
 
 for pkg in packages:
     status = pkg.check(supress_output=(not args['verbose']))

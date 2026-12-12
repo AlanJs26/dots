@@ -44,6 +44,7 @@ args = args  # type: ignore
 import os
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 from rich import print
 from archdots.ui.console import print_title
@@ -108,8 +109,14 @@ else:
 if args.get("url"):
     pkg_url = args["url"]
 else:
-    while not (pkg_url := session.ask("package url (where to find it) [red](*)", required=True)):
-        pass
+    while True:
+        pkg_url = session.ask("package url (where to find it) [red](*)", required=True)
+        if not pkg_url:
+            continue
+        parsed_url = urlparse(pkg_url)
+        if parsed_url.scheme in ("http", "https") and parsed_url.netloc:
+            break
+        print("[red]Error:[/] invalid URL format (expected http:// or https://)")
 
 if args.get("sources") is not None:
     pkg_sources = args["sources"]
@@ -147,25 +154,36 @@ else:
         )
     print("\nleave empty for no dependencies")
 
-    first_dep = session.ask("dependency name")
-    pkg_dependencies = list(filter(str, [first_dep])) if first_dep else []
-    while pkg_dependencies and session.confirm("there are any additional dependencies?", default=False):
-        additional_dep = session.ask("dependency name")
-        if additional_dep:
-            pkg_dependencies.append(additional_dep)
-
-new_pkg = Package(
-    pkg_name,
-    pkg_description,
-    pkg_url,
-    pkg_dependencies,
-    pkg_sources,
-    str(effective_packages_folder / pkg_name / "PKGBUILD"),
-    ["check", "install", "uninstall"],
-    platform=selected_platform,
-)
-
-are_custom_packages_valid([*all_packages, new_pkg], all_health_packages=all_health)
+    while True:
+        deps_input = session.ask("dependencies (comma-separated)")
+        pkg_dependencies = [d.strip() for d in deps_input.split(",") if d.strip()] if deps_input else []
+        new_pkg = Package(
+            pkg_name,
+            pkg_description,
+            pkg_url,
+            pkg_dependencies,
+            pkg_sources,
+            str(effective_packages_folder / pkg_name / "PKGBUILD"),
+            ["check", "install", "uninstall"],
+            platform=selected_platform,
+        )
+        try:
+            are_custom_packages_valid([*all_packages, new_pkg], all_health_packages=all_health)
+            break
+        except Exception as e:
+            print(f"[red]Error:[/] {e}")
+else:
+    new_pkg = Package(
+        pkg_name,
+        pkg_description,
+        pkg_url,
+        pkg_dependencies,
+        pkg_sources,
+        str(effective_packages_folder / pkg_name / "PKGBUILD"),
+        ["check", "install", "uninstall"],
+        platform=selected_platform,
+    )
+    are_custom_packages_valid([*all_packages, new_pkg], all_health_packages=all_health)
 
 new_pkgbuild = generate_pkgbuild_template(
     pkg_name=pkg_name,
