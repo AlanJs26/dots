@@ -3,9 +3,9 @@
   <h1>archdots</h1>
   <p><strong>Replicate your entire workstation&mdash;dotfiles, packages, custom builds, and setup scripts&mdash;from a single Git repository.</strong></p>
   <p>
-    <a href="https://alanjs26.github.io/dots/">Documentation</a> &bull;
-    <a href="https://alanjs26.github.io/dots/getting-started/quickstart/">Quick Start</a> &bull;
-    <a href="https://alanjs26.github.io/dots/reference/cli/core/">CLI Reference</a>
+    <a href="https://alanjs26.github.io/dots_docs/">Documentation</a> &bull;
+    <a href="https://alanjs26.github.io/dots_docs/getting-started/quickstart/">Quick Start</a> &bull;
+    <a href="https://alanjs26.github.io/dots_docs/reference/cli/core/">CLI Reference</a>
   </p>
 </div>
 
@@ -42,9 +42,9 @@ irm https://raw.githubusercontent.com/AlanJs26/dots/main/install.ps1 | iex
 
 ## Documentation
 
-Full guides, architecture concepts, specs, and CLI references are available in the **[archdots Documentation](https://alanjs26.github.io/dots/)**:
+Full guides, architecture concepts, specs, and CLI references are available in the **[archdots Documentation](https://alanjs26.github.io/dots_docs/)**:
 
-- [Getting Started & Installation](https://alanjs26.github.io/dots/getting-started/introduction/)
-- [Core Concepts & Package States](https://alanjs26.github.io/dots/concepts/states/)
-- [Guides (Dotfiles, PKGBUILDs, Health Scripts, External Repos)](https://alanjs26.github.io/dots/guides/dotfiles/)
-- [CLI & Configuration Reference](https://alanjs26.github.io/dots/reference/cli/core/)
+- [Getting Started & Installation](https://alanjs26.github.io/dots_docs/getting-started/introduction/)
+- [Core Concepts & Package States](https://alanjs26.github.io/dots_docs/concepts/states/)
+- [Guides (Dotfiles, PKGBUILDs, Health Scripts, External Repos)](https://alanjs26.github.io/dots_docs/guides/dotfiles/)
+- [CLI & Configuration Reference](https://alanjs26.github.io/dots_docs/reference/cli/core/)
