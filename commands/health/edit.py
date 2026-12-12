@@ -16,10 +16,9 @@ from archdots.ui.console import print_title
 from archdots.ui.prompts import PromptSession
 from archdots.utils import default_editor
 from rich import print
-from archdots.core.constants import HEALTH_FOLDER
-from archdots.packages.package import get_packages
+from archdots.packages.managers.health import Health
 
-all_packages = get_packages(HEALTH_FOLDER)
+all_packages = Health().get_packages()
 packages_by_name = {pkg.name: pkg for pkg in all_packages}
 
 if name := args["name"]:

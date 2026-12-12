@@ -50,7 +50,7 @@ from archdots.ui.console import print_title
 from archdots.ui.prompts import PromptSession
 from archdots.packages.package import Package
 from archdots.packages.dependencies import are_custom_packages_valid
-from archdots.packages.managers import Custom
+from archdots.packages.managers import Custom, Health
 from archdots.packages.managers.registry import get_package_managers
 from archdots.utils.editors import default_editor
 from archdots.utils.templates import generate_pkgbuild_template
@@ -122,6 +122,7 @@ else:
             pkg_sources.append(additional_source)
 
 all_packages = Custom().get_packages()
+all_health = Health().get_packages()
 package_managers = get_package_managers()
 
 if args.get("depends") is not None:
@@ -129,7 +130,7 @@ if args.get("depends") is not None:
 else:
     print_title("Dependencies")
     print(
-        'dependencies are structured like "packagemanager:name". Ex:  apt:ping, custom:package'
+        'dependencies are structured like "packagemanager:name". Ex:  apt:ping, custom:package, health:rustup'
     )
     print(
         "available package managers: "
@@ -139,6 +140,11 @@ else:
         "available custom dependencies: "
         + ", ".join(f"[cyan]{pkg.name}[/]" for pkg in all_packages)
     )
+    if all_health:
+        print(
+            "available health dependencies: "
+            + ", ".join(f"[cyan]health:{pkg.name}[/]" for pkg in all_health)
+        )
     print("\nleave empty for no dependencies")
 
     first_dep = session.ask("dependency name")
@@ -159,7 +165,7 @@ new_pkg = Package(
     platform=selected_platform,
 )
 
-are_custom_packages_valid([*all_packages, new_pkg])
+are_custom_packages_valid([*all_packages, new_pkg], all_health_packages=all_health)
 
 new_pkgbuild = generate_pkgbuild_template(
     pkg_name=pkg_name,

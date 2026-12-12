@@ -118,15 +118,19 @@ for pkg in registry_candidates:
         registry_packages += 1
 
 
+managed_health = set(config.get("health") or []) if isinstance(config.get("health"), list) else set()
+
+
 @progress_decorator("health scripts")
 def get_health_scripts():
     pkgs = Health().get_packages()
-    return pkgs, [
-        pkg for pkg in pkgs if not pkg.check(supress_output=True)
-    ]
+    managed = [pkg for pkg in pkgs if pkg.name in managed_health]
+    registry = [pkg for pkg in pkgs if pkg.name not in managed_health]
+    unconfigured = [pkg for pkg in managed if not pkg.check(supress_output=True)]
+    return managed, unconfigured, registry
 
 
-health_scripts, unconfigured_scripts = get_health_scripts()
+health_scripts, unconfigured_scripts, registry_health = get_health_scripts()
 
 print_title("Packages")
 
@@ -167,3 +171,4 @@ print_aligned("pending", pending_files)
 print("\n[cyan]::[/] Health")
 print_aligned("configured", len(health_scripts) - len(unconfigured_scripts))
 print_aligned("pending", len(unconfigured_scripts))
+print_aligned("registry", len(registry_health))

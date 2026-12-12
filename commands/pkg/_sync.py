@@ -19,6 +19,7 @@ from archdots.packages.filters import (
 )
 from archdots.config.manager import ConfigManager
 from archdots.ui.console import title, warn_console, print_title
+from archdots.utils.path_utils import refresh_session_path
 from rich.prompt import Confirm
 import importlib.util
 from pathlib import Path
@@ -63,13 +64,20 @@ if any(pkgs for pkgs in pending_packages.values()):
         f'about to install the following pending packages: [cyan]{"  ".join(flatten_pending_packages)}'
     )
     if Confirm.ask(title("Proceed?"), default=True):
+        failed_pms: list[str] = []
         for pm_name, packages in pending_packages.items():
             if not packages:
                 continue
             print()
             if not pm_by_name[pm_name].install(packages):
-                warn_console.print(f"Failed to install packages using {pm_name}")
-                sys.exit(1)
+                warn_console.print(f"Failed to install some packages using {pm_name}")
+                failed_pms.append(pm_name)
+            refresh_session_path()
+        if failed_pms:
+            warn_console.print(
+                f"Package sync finished with errors in: {', '.join(failed_pms)}"
+            )
+            sys.exit(1)
 
 unmanaged_packages = [
     f"{pm.name}:{pkg}"

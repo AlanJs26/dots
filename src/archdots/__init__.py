@@ -40,10 +40,13 @@ def main():
         )
 
     try:
-        roots = [
+        from archdots.external.discovery import get_external_command_roots
+
+        roots: list = [
             str(Path(p) / Path(COMMANDS_FOLDER).name)
             for p in (MODULE_PATH, CONFIG_FOLDER)
         ]
+        roots.extend(get_external_command_roots())
         command_tree = build_command_tree(roots, "archdots")
         command_tree_json = json.dumps(command_tree, cls=ExtendedJSONEncoder)
 

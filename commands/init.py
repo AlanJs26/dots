@@ -1,6 +1,13 @@
 ﻿"""
 ARCHDOTS
 help: setup chezmoi and default packages
+flags:
+  - long: --remote
+    type: str
+    help: remote git repository URL to clone and apply
+  - long: --from-scratch
+    type: bool
+    help: initialize a new chezmoi repository from scratch
 ARCHDOTS
 """
 
@@ -19,22 +26,21 @@ from archdots.core.exceptions import CommandException
 from archdots.packages.package import get_packages
 from archdots.ui.console import warn_console, confirm
 from archdots.packages.dependencies import split_external_dependencies
-from archdots.utils import is_git_url_valid
+from archdots.utils import is_git_url_valid, refresh_session_path
+from archdots.utils.onboarding import (
+    is_network_git_remote,
+    prompt_ssh_setup,
+    run_post_init_summary,
+)
 from shutil import which
 
 
 # Non-interactive mode detection and helpers
-NON_INTERACTIVE = os.environ.get("ARCHDOTS_ASSUME_YES", "0").lower() in ("1", "true", "yes") or not sys.stdin.isatty()
+ASSUME_YES = os.environ.get("ARCHDOTS_ASSUME_YES", "0").lower() in ("1", "true", "yes")
+NON_INTERACTIVE = ASSUME_YES or not sys.stdin.isatty()
 
 
-def ensure_local_bin_in_path():
-    local_bin = str(Path.home() / ".local" / "bin")
-    path_entries = os.environ.get("PATH", "").split(os.pathsep)
-    if local_bin not in path_entries:
-        os.environ["PATH"] = f"{local_bin}{os.pathsep}{os.environ.get('PATH', '')}" if os.environ.get("PATH") else local_bin
-
-
-ensure_local_bin_in_path()
+refresh_session_path()
 
 
 def ask_confirm(message, default=False):
@@ -142,7 +148,7 @@ if default_pkgs:
             warn_console.print("Some packages failed to install:")
             for name, err in failed:
                 warn_console.print(f" - {name}: {err}")
-    ensure_local_bin_in_path()
+    refresh_session_path()
 
 if os.path.isdir(Path(CHEZMOI_FOLDER) / ".git"):
     print_title(f'chezmoi folder already exists at "{CHEZMOI_FOLDER}"', color="yellow")
@@ -153,7 +159,24 @@ CHEZMOI_PATH = Path(CHEZMOI_FOLDER)
 existing_remotes = git_remotes(str(CHEZMOI_PATH))
 
 if CHEZMOI_AVAILABLE:
-    if ask_confirm("initialize chezmoi from scratch?", default=True):
+    remote_arg = args.get("remote")
+    from_scratch_arg = bool(args.get("from_scratch"))
+
+    if remote_arg:
+        init_from_scratch = False
+    elif from_scratch_arg:
+        init_from_scratch = True
+    else:
+        if not NON_INTERACTIVE and not existing_remotes:
+            print_title(
+                "Choose setup mode: answer 'n' to clone an existing remote repository, or 'y' to start from scratch"
+            )
+        init_from_scratch = ask_confirm(
+            "initialize chezmoi from scratch?",
+            default=True if NON_INTERACTIVE else False,
+        )
+
+    if init_from_scratch:
         os.makedirs(CHEZMOI_PATH, exist_ok=True)
 
         GIT_INITIALIZED = (CHEZMOI_PATH / ".git").is_dir()
@@ -225,6 +248,8 @@ if CHEZMOI_AVAILABLE:
                     elif which("git") is None:
                         warn_console.print("git not found; cannot add remote")
                     else:
+                        if is_network_git_remote(git_origin) and not NON_INTERACTIVE:
+                            prompt_ssh_setup(non_interactive=NON_INTERACTIVE)
                         try:
                             run_cmd(["git", "remote", "add", "origin", git_origin], cwd=str(CHEZMOI_PATH))
                             # try pushing; non-fatal if it fails
@@ -242,9 +267,12 @@ if CHEZMOI_AVAILABLE:
     elif existing_remotes:
         print_title(f"git remote(s) already configured: {', '.join(existing_remotes)}", color='yellow')
     else:
-        git_origin = ask_prompt("remote git origin", env_var="ARCHDOTS_GIT_ORIGIN")
+        git_origin = remote_arg or ask_prompt("remote git origin", env_var="ARCHDOTS_GIT_ORIGIN")
         if not git_origin or not is_git_url_valid(git_origin):
             raise CommandException("You must specify a valid url")
+
+        if is_network_git_remote(git_origin) and not NON_INTERACTIVE:
+            prompt_ssh_setup(non_interactive=NON_INTERACTIVE)
 
         if ask_confirm("run with '--dry-run --verbose' first?", default=True):
             try:
@@ -272,8 +300,8 @@ if CHEZMOI_AVAILABLE:
 else:
     warn_console.print("chezmoi not found. If you have already installed it, open a new terminal or refresh the environment variables")
 
-print_title(f"Done!", color="green")
+print_title("Done!", color="green")
 
-print("\n[green]run 'dots sync' to synchronize all your packages, files and health scripts'")
+run_post_init_summary()
 
 

@@ -1,0 +1,27 @@
+description='GitHub CLI (gh)'
+url='https://cli.github.com'
+depends=('custom:scoop')
+source=()
+platform='windows'
+
+install_powershell() {
+    if (Get-Command scoop -ErrorAction SilentlyContinue) {
+        scoop install gh
+    } elseif (Get-Command winget -ErrorAction SilentlyContinue) {
+        winget install --id GitHub.cli -e --accept-package-agreements --accept-source-agreements --disable-interactivity
+    } else {
+        exit 1
+    }
+}
+
+uninstall_powershell() {
+    if (Get-Command scoop -ErrorAction SilentlyContinue) {
+        scoop uninstall gh
+    } elseif (Get-Command winget -ErrorAction SilentlyContinue) {
+        winget uninstall --id GitHub.cli --disable-interactivity
+    }
+}
+
+check_powershell() {
+    which gh
+}

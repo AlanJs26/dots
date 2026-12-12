@@ -83,31 +83,35 @@ class Deb(PackageManager):
             if not force and self.is_installed(name):
                 continue
 
+            tmp_path = None
             try:
                 with tempfile.NamedTemporaryFile(suffix=".deb", delete=False) as tmp:
                     tmp_path = tmp.name
-                
+
                 # Download with custom User-Agent
                 req = urllib.request.Request(
-                    url, 
+                    url,
                     headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'}
                 )
                 with urllib.request.urlopen(req) as response:
                     with open(tmp_path, 'wb') as out_file:
                         out_file.write(response.read())
-                
+
+                os.chmod(tmp_path, 0o644)
+
                 # Install using apt-get install to resolve local dependencies
                 process = subprocess.Popen(f"sudo apt-get install -y {tmp_path}", shell=True)
                 process.communicate()
-                
-                os.remove(tmp_path)
-                
+
                 if process.returncode != 0:
                     success = False
                     err_console.print(f"error: failed to install {name}")
             except Exception as e:
                 success = False
                 err_console.print(f"error: failed to download or install {name}: {e}")
+            finally:
+                if tmp_path and os.path.exists(tmp_path):
+                    os.remove(tmp_path)
         
         return success
 

@@ -15,13 +15,12 @@ args = args  # type: ignore
 import sys
 from rich import print
 from rich.text import Text
-from archdots.core.constants import HEALTH_FOLDER
-from archdots.packages.package import get_packages
+from archdots.packages.managers.health import Health
 from archdots.config.manager import ConfigManager
 from archdots.ui.prompts import PromptSession
 from archdots.ui.pager import print_paged
 
-packages = get_packages(HEALTH_FOLDER, ignore_platform=True)
+packages = Health().get_packages(ignore_platform=True)
 packages_by_name = {pkg.name: pkg for pkg in packages}
 
 if not packages:

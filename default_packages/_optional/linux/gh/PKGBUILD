@@ -1,0 +1,58 @@
+description='GitHub CLI (gh)'
+url='https://cli.github.com'
+depends=()
+source=()
+platform='linux'
+
+_install_from_release() {
+    local arch
+    case "$(uname -m)" in
+        x86_64|amd64) arch="amd64" ;;
+        aarch64|arm64) arch="arm64" ;;
+        *) echo "Unsupported architecture: $(uname -m)" >&2; return 1 ;;
+    esac
+
+    local tag
+    tag=$(curl -fsSL https://api.github.com/repos/cli/cli/releases/latest | grep -m1 '"tag_name"' | sed -E 's/.*"v?([^"]+)".*/\1/')
+    if [ -z "$tag" ]; then
+        echo "Could not resolve latest gh release version" >&2
+        return 1
+    fi
+
+    local tarball="gh_${tag}_linux_${arch}.tar.gz"
+    local url="https://github.com/cli/cli/releases/download/v${tag}/${tarball}"
+    curl -fsSL "$url" -o "$tarball"
+    tar -xzf "$tarball"
+    mkdir -p "$HOME/.local/bin"
+    install -m 755 "gh_${tag}_linux_${arch}/bin/gh" "$HOME/.local/bin/gh"
+}
+
+install() {
+    if command -v pacman >/dev/null 2>&1; then
+        sudo pacman -Sy --noconfirm github-cli
+    elif command -v dnf >/dev/null 2>&1; then
+        sudo dnf install -y gh
+    elif command -v apt-get >/dev/null 2>&1; then
+        if ! (sudo apt-get update && sudo apt-get install -y gh); then
+            _install_from_release
+        fi
+    else
+        _install_from_release
+    fi
+}
+
+uninstall() {
+    if [ -f "$HOME/.local/bin/gh" ]; then
+        rm -f "$HOME/.local/bin/gh"
+    elif command -v pacman >/dev/null 2>&1; then
+        sudo pacman -R --noconfirm github-cli
+    elif command -v dnf >/dev/null 2>&1; then
+        sudo dnf remove -y gh
+    elif command -v apt-get >/dev/null 2>&1; then
+        sudo apt-get remove -y gh
+    fi
+}
+
+check() {
+    command -v gh >/dev/null 2>&1
+}

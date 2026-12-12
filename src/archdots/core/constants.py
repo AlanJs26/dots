@@ -47,6 +47,8 @@ CHEZMOI_FOLDER = os.path.expanduser("~/.local/share/chezmoi")
 COMMANDS_FOLDER = os.path.join(CONFIG_FOLDER, "commands")
 HEALTH_FOLDER = os.path.join(CONFIG_FOLDER, "health")
 PACKAGES_FOLDER = os.path.join(CONFIG_FOLDER, "packages")
+EXTERNAL_FOLDER = os.path.join(CONFIG_FOLDER, "external")
+EXTERNAL_LOCK_FILE = os.path.join(CONFIG_FOLDER, "external-lock.yaml")
 
 # Module location
 _src_repo = Path(list(archdots.__path__)[0]).parent.parent

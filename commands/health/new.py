@@ -22,6 +22,9 @@ flags:
     long: --yes
     type: bool
     help: automatic yes to prompts
+  - long: --managed
+    type: bool
+    help: add health script as managed in config.yaml
   - long: --no-edit
     type: bool
     help: do not open PKGBUILD in editor
@@ -40,7 +43,7 @@ from archdots.ui.console import print_title
 from archdots.ui.prompts import PromptSession
 from archdots.packages.package import Package
 from archdots.packages.dependencies import are_custom_packages_valid
-from archdots.packages.managers import Custom
+from archdots.packages.managers import Custom, Health
 from archdots.packages.managers.registry import get_package_managers
 from archdots.utils.editors import default_editor
 from archdots.utils.templates import generate_pkgbuild_template
@@ -96,6 +99,7 @@ else:
         pass
 
 all_packages = Custom().get_packages()
+all_health = Health().get_packages()
 package_managers = get_package_managers()
 
 if args.get("depends") is not None:
@@ -103,7 +107,7 @@ if args.get("depends") is not None:
 else:
     print_title("Dependencies")
     print(
-        'dependencies are structured like "packagemanager:name". Ex:  apt:ping, custom:package'
+        'dependencies are structured like "packagemanager:name". Ex:  apt:ping, custom:package, health:rustup'
     )
     print(
         "available package managers: "
@@ -113,6 +117,11 @@ else:
         "available custom dependencies: "
         + ", ".join(f"[cyan]{pkg.name}[/]" for pkg in all_packages)
     )
+    if all_health:
+        print(
+            "available health dependencies: "
+            + ", ".join(f"[cyan]health:{pkg.name}[/]" for pkg in all_health)
+        )
     print("\nleave empty for no dependencies")
 
     first_dep = session.ask("dependency name")
@@ -134,9 +143,10 @@ new_pkg = Package(
     str(effective_health_folder / pkg_name / "PKGBUILD"),
     ["check", "install", "uninstall"],
     platform=selected_platform,
+    kind="health",
 )
 
-are_custom_packages_valid([*all_packages, new_pkg])
+are_custom_packages_valid(all_packages, all_health_packages=[*all_health, new_pkg])
 
 new_pkgbuild = generate_pkgbuild_template(
     pkg_name=pkg_name,
@@ -149,6 +159,20 @@ new_pkgbuild = generate_pkgbuild_template(
 os.makedirs(effective_health_folder / pkg_name, exist_ok=True)
 with open(effective_health_folder / pkg_name / "PKGBUILD", "w") as f:
     f.write(new_pkgbuild + "\n")
+
+should_add = args.get("managed") or (
+    not args.get("managed")
+    and session.confirm(f"Add {pkg_name} as a managed health script?", default=True)
+)
+if should_add:
+    from archdots.config.manager import ConfigManager
+
+    config = ConfigManager().load()
+    if "health" not in config or not isinstance(config["health"], list):
+        config["health"] = []
+    if pkg_name not in config["health"]:
+        config["health"].append(pkg_name)
+    ConfigManager().save(config)
 
 if not args.get("no_edit") and not bool(args.get("yes")):
     if session.confirm("Open PKGBUILD on default EDITOR?", default=True):

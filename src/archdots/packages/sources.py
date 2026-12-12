@@ -1,8 +1,10 @@
 import os
 import re
 import shutil
+import subprocess
+import urllib.error
+import urllib.request
 from abc import ABC, abstractmethod
-from urllib.request import urlretrieve
 
 from archdots.core.exceptions import PackageException
 from archdots.utils.validation import is_url_valid
@@ -17,13 +19,48 @@ def _downloaded_file_path(cache_folder: str, source: str) -> str:
     return os.path.join(cache_folder, os.path.basename(source))
 
 
-def _clone_git_source(cache_folder: str, source: str, downloaded_file: str) -> str:
+def _download_url(url: str, dest_path: str, package) -> str:
+    """Download a URL to dest_path, converting network/IO failures into PackageException."""
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "archdots/0.1.0 (urllib)"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as response, open(dest_path, "wb") as out_file:
+            shutil.copyfileobj(response, out_file)
+    except urllib.error.HTTPError as e:
+        if os.path.exists(dest_path):
+            os.remove(dest_path)
+        raise PackageException(
+            f"Failed to download source '{url}': HTTP {e.code} {e.reason}",
+            package,
+        ) from e
+    except urllib.error.URLError as e:
+        if os.path.exists(dest_path):
+            os.remove(dest_path)
+        raise PackageException(
+            f"Failed to download source '{url}': {e.reason}",
+            package,
+        ) from e
+    except OSError as e:
+        if os.path.exists(dest_path):
+            os.remove(dest_path)
+        raise PackageException(
+            f"Failed to save source '{url}' to '{dest_path}': {e}",
+            package,
+        ) from e
+    return dest_path
+
+
+def _clone_git_source(cache_folder: str, source: str, downloaded_file: str, package=None) -> str:
     basename = downloaded_file.rsplit(".", 1)[0]
     folder_path = os.path.join(cache_folder, basename)
     if os.path.exists(folder_path) and cache_folder in folder_path:
         shutil.rmtree(folder_path)
 
-    os.system(f'git clone "{source}" "{folder_path}"')
+    result = subprocess.run(["git", "clone", source, folder_path], check=False)
+    if result.returncode != 0:
+        raise PackageException(f"Failed to clone git source '{source}'", package)
     return folder_path
 
 
@@ -115,7 +152,7 @@ class GitSource(SourceHandler):
     @classmethod
     def fetch(cls, cache_folder: str, source: str, package) -> str:
         downloaded_file = _downloaded_file_path(cache_folder, source)
-        return _clone_git_source(cache_folder, source, downloaded_file)
+        return _clone_git_source(cache_folder, source, downloaded_file, package)
 
 
 class TarGzSource(SourceHandler):
@@ -126,7 +163,7 @@ class TarGzSource(SourceHandler):
     @classmethod
     def fetch(cls, cache_folder: str, source: str, package) -> str:
         downloaded_file = _downloaded_file_path(cache_folder, source)
-        urlretrieve(source, downloaded_file)
+        _download_url(source, downloaded_file, package)
         return _extract_tar_source(cache_folder, downloaded_file, package)
 
 
@@ -138,7 +175,7 @@ class ZipSource(SourceHandler):
     @classmethod
     def fetch(cls, cache_folder: str, source: str, package) -> str:
         downloaded_file = _downloaded_file_path(cache_folder, source)
-        urlretrieve(source, downloaded_file)
+        _download_url(source, downloaded_file, package)
         return _extract_zip_source(cache_folder, downloaded_file, package)
 
 
@@ -152,7 +189,7 @@ class DirectDownloadSource(SourceHandler):
     @classmethod
     def fetch(cls, cache_folder: str, source: str, package) -> str:
         downloaded_file = _downloaded_file_path(cache_folder, source)
-        urlretrieve(source, downloaded_file)
+        _download_url(source, downloaded_file, package)
         return downloaded_file
 
 

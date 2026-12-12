@@ -14,6 +14,21 @@ def generate_pkgbuild_template(
     action_check_success = "configured" if is_health_script else "installed on system"
     action_check_fail = "unconfigured" if is_health_script else "uninstalled"
     
+    optional_section = ""
+    if not is_health_script:
+        optional_section = """
+# Optional: custom helper variables and functions must start with '_' (e.g. _version='1.0', _helper() { ... })
+# Optional: update() runs instead of install() when running install on an already-installed package
+# update() {
+#     echo "updating..."
+# }
+#
+# Optional: check_updates() should exit 0 when updates are available and 1 otherwise
+# check_updates() {
+#     return 1
+# }
+"""
+
     return f'''
 description='{pkg_description.replace("'", "\\'")}'
 url='{pkg_url.replace("'", "\\'")}'
@@ -48,4 +63,4 @@ uninstall() {{
 check() {{
     echo "message from check() of {pkg_name}" 
 }}
-'''.strip()
+{optional_section}'''.strip()

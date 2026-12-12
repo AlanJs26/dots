@@ -84,51 +84,48 @@ class Uv(PackageManager):
         return tools
 
     def install(self, packages: list[str], force: bool = False) -> bool:
-        """Install tools using 'uv tool install'.
-        
-        Supports optional python version via @ separator (e.g. package@3.12)
+        """Install tools using 'uv tool install' one package at a time.
+
+        Supports optional python version via @ separator (e.g. package@3.12).
         """
         if not packages:
             return True
-        
-        force_flag = "--force" if force else ""
-        
-        # Group packages by python version
-        install_groups: dict[str | None, list[str]] = {}
-        for pkg in packages:
-            if "@" in pkg:
-                name, version = pkg.split("@", 1)
-                if version not in install_groups:
-                    install_groups[version] = []
-                install_groups[version].append(name)
-            else:
-                if None not in install_groups:
-                    install_groups[None] = []
-                install_groups[None].append(pkg)
+
+        from archdots.ui.console import err_console
+        from archdots.utils.path_utils import refresh_session_path
 
         success = True
-        for version, pkgs in install_groups.items():
-            python_flag = f"--python {version}" if version else ""
-            cmd = f"uv tool install {force_flag} {python_flag} {' '.join(pkgs)}"
-            process = subprocess.Popen(cmd, shell=True)
-            process.communicate()
-            if process.returncode != 0:
+        for pkg in packages:
+            cmd = ["uv", "tool", "install"]
+            if force:
+                cmd.append("--force")
+
+            if "@" in pkg:
+                name, version = pkg.split("@", 1)
+                if version:
+                    cmd.extend(["--python", version])
+            else:
+                name = pkg
+
+            cmd.append(name)
+            result = subprocess.run(cmd, check=False)
+            if result.returncode != 0:
                 success = False
-        
+                err_console.print(f"error: failed to install uv tool '{pkg}'")
+
+        refresh_session_path()
         return success
 
     def uninstall(self, packages: list[str]) -> bool:
         """Uninstall tools using 'uv tool uninstall'."""
         if not packages:
             return True
-        
+
         # Clean package names from @version if present
         clean_packages = [pkg.split("@", 1)[0] for pkg in packages]
-        
-        cmd = f"uv tool uninstall {' '.join(clean_packages)}"
-        process = subprocess.Popen(cmd, shell=True)
-        process.communicate()
-        return process.returncode == 0
+
+        result = subprocess.run(["uv", "tool", "uninstall", *clean_packages], check=False)
+        return result.returncode == 0
 
     def is_available(self) -> bool:
         """Check if 'uv' is installed."""

@@ -20,17 +20,16 @@ args = args  # type: ignore
 
 from archdots.ui.console import print_title, title
 from archdots.ui.prompts import PromptSession
-from archdots.packages.package import get_packages
+from archdots.packages.managers.health import Health
 from archdots.core.exceptions import PackageException
 from rich import print
-from archdots.core.constants import HEALTH_FOLDER
 from pathlib import Path
 
 import shutil
 
 session = PromptSession(auto_yes=bool(args.get("yes")))
 
-all_packages = get_packages(HEALTH_FOLDER)
+all_packages = Health().get_packages()
 packages_by_name = {pkg.name: pkg for pkg in all_packages}
 
 if not all_packages:

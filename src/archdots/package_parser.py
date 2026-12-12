@@ -8,11 +8,12 @@ parser = Lark(r"""
         start: _NL? (item|function|_NL)+
 
         ?value: string
-            | array | boolean
+            | array | boolean | NUMBER
 
         item: NAME "=" value? (_NL|)
 
         NAME: /\w/+
+        NUMBER: /-?\d+/
 
         !boolean: "true" | "false" | "True" | "False" 
         string: ESCAPED_STRING
@@ -33,6 +34,17 @@ parser = Lark(r"""
         %ignore WS_INLINE 
         %ignore SH_COMMENT
     """)
+
+
+class QuotedStr(str):
+    """String subclass preserving the original quote style from PKGBUILD."""
+
+    quote: str
+
+    def __new__(cls, value: str, quote: str = '"'):
+        instance = super().__new__(cls, value)
+        instance.quote = quote
+        return instance
 
 
 class Item(NamedTuple):
@@ -56,9 +68,12 @@ class PackageTransformer(Transformer):
     def NAME(self, content):
         return str(content)
 
+    def NUMBER(self, content):
+        return str(content)
+
     def string(self, content):
         (s,) = content
-        return s[1:-1]
+        return QuotedStr(s[1:-1], quote=s[0])
 
     def boolean(self, content):
         (s,) = content

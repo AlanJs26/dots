@@ -20,11 +20,11 @@ args = args  # type: ignore
 from rich import print
 
 from archdots.core.constants import HEALTH_FOLDER
-from archdots.packages.package import get_packages
+from archdots.packages.managers.health import Health
 import os
 
 os.makedirs(HEALTH_FOLDER, exist_ok=True)
-packages = get_packages(HEALTH_FOLDER)
+packages = Health().get_packages()
 
 packages_by_name = {pkg.name: pkg for pkg in packages}
 

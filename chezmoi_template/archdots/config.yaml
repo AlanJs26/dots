@@ -24,4 +24,9 @@
 #     - re:^lib32-
 #     - glob:linux-headers*
 
+# managed health scripts to be configured on sync
+# health:
+#   - rustup
+
+
 

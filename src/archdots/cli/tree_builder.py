@@ -1,57 +1,71 @@
-import os
-from itertools import chain
 from pathlib import Path
+from typing import Callable, Sequence
 
 from archdots.schema import CommandTreeNode
 
+CommandRoot = str | Path | tuple[str | Path, Callable[[str], bool] | None]
 
-def build_command_tree(roots: list[str], command_name: str):
-    excluded_folders = ["__pycache__"]
 
-    root_node = CommandTreeNode(name=command_name, subcommands=[], path=Path(), mtime=0)
-    current_node = [root_node]
-    for current_folder, dirs, files in chain.from_iterable(
-        os.walk(folder, topdown=True) for folder in roots
-    ):
-        dirs[:] = [dir for dir in dirs if dir not in excluded_folders]
+def _scan_dir(
+    current_dir: Path,
+    root_path: Path,
+    target_node: CommandTreeNode,
+    cmd_filter: Callable[[str], bool] | None,
+) -> None:
+    excluded_folders = {"__pycache__"}
+    entries = sorted(current_dir.iterdir(), key=lambda p: p.name)
 
-        current_folder = Path(current_folder)
-        files = [Path(f) for f in files]
+    py_files = [p for p in entries if p.is_file() and p.suffix == ".py"]
+    subdirs = [p for p in entries if p.is_dir() and p.name not in excluded_folders]
 
-        if str(current_folder) in roots:
-            node = root_node
-        else:
-            node = CommandTreeNode(
-                name=current_folder.name,
-                subcommands=[],
-                path=current_folder,
-                mtime=0,
-            )
+    existing_leaf_names = {n.name for n in target_node.subcommands if not n.subcommands}
 
-        for file in files:
-            filepath = current_folder / file
-            node.subcommands.append(
+    for py_file in py_files:
+        dotted = ".".join(py_file.relative_to(root_path).with_suffix("").parts)
+        if cmd_filter is not None and not cmd_filter(dotted):
+            continue
+        if current_dir != root_path and py_file.stem == current_dir.name:
+            target_node.path = py_file
+        if py_file.stem not in existing_leaf_names:
+            target_node.subcommands.append(
                 CommandTreeNode(
-                    name=file.stem,
+                    name=py_file.stem,
                     subcommands=[],
-                    path=filepath,
-                    mtime=filepath.stat().st_mtime,
+                    path=py_file,
+                    mtime=py_file.stat().st_mtime,
                 )
             )
+            existing_leaf_names.add(py_file.stem)
 
-        if node == root_node:
+    for subdir in subdirs:
+        existing_group = next(
+            (n for n in target_node.subcommands if n.name == subdir.name and n.subcommands),
+            None,
+        )
+        sub_node = existing_group or CommandTreeNode(
+            name=subdir.name,
+            subcommands=[],
+            path=subdir,
+            mtime=0,
+        )
+        _scan_dir(subdir, root_path, sub_node, cmd_filter)
+        if existing_group is None and sub_node.subcommands:
+            target_node.subcommands.append(sub_node)
+
+
+def build_command_tree(roots: Sequence[CommandRoot], command_name: str):
+    root_node = CommandTreeNode(name=command_name, subcommands=[], path=Path(), mtime=0)
+
+    for entry in roots:
+        if isinstance(entry, tuple):
+            raw_path, cmd_filter = entry
+        else:
+            raw_path, cmd_filter = entry, None
+
+        root_path = Path(raw_path)
+        if not root_path.is_dir():
             continue
 
-        node_file = next(filter(lambda f: f.stem == current_folder.name, files), None)
+        _scan_dir(root_path, root_path, root_node, cmd_filter)
 
-        if node_file:
-            node.path = node.path / node_file
-
-        while node.path.parent != current_node[-1].path:
-            if current_node[-1] == root_node:
-                break
-            current_node.pop()
-
-        current_node[-1].subcommands.append(node)
-        current_node.append(node)
     return root_node

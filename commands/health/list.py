@@ -9,15 +9,18 @@ args = args  # type: ignore
 
 from rich import print
 
-from archdots.core.constants import HEALTH_FOLDER
-from archdots.packages.package import get_packages
+from archdots.config.manager import ConfigManager
+from archdots.packages.managers.health import Health
 
+config = ConfigManager().load()
+managed_health = set(config.get("health") or []) if isinstance(config.get("health"), list) else set()
 
-packages = get_packages(HEALTH_FOLDER)
+packages = Health().get_packages()
 
 if not packages:
     print("there are any health scripts to list")
     exit()
 
 for pkg in packages:
-    print(f"[cyan]{pkg.name}[/] : {pkg.description}")
+    state = "[green](managed)[/]" if pkg.name in managed_health else "[magenta](registry)[/]"
+    print(f"[cyan]{pkg.name}[/] : {pkg.description} {state}")

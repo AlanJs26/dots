@@ -62,10 +62,22 @@ lines: list[Any] = [
     make_aligned("description", selected_pkg.description),
     make_aligned("url", selected_pkg.url),
     make_aligned("depends", "  ".join(selected_pkg.depends)),
-    make_aligned("source", "  ".join(selected_pkg.source)),
-    make_aligned("platform", selected_pkg.platform),
-    make_aligned("available_functions", "  ".join(selected_pkg.available_functions)),
 ]
+if selected_pkg.installed_dependencies:
+    lines.append(
+        make_aligned("installed_deps", "  ".join(selected_pkg.installed_dependencies))
+    )
+if selected_pkg.inverse_depends:
+    lines.append(
+        make_aligned("inverse_depends", "  ".join(selected_pkg.inverse_depends))
+    )
+lines.extend(
+    [
+        make_aligned("source", "  ".join(selected_pkg.source)),
+        make_aligned("platform", selected_pkg.platform),
+        make_aligned("available_functions", "  ".join(selected_pkg.available_functions)),
+    ]
+)
 
 status_val = "installed" if selected_pkg.check(supress_output=True) else "[red]uninstalled"
 status_line = Text()

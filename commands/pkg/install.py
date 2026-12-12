@@ -21,8 +21,9 @@ args = args  # type: ignore
 import sys
 from rich import print
 from archdots.ui.console import print_title, confirm
-from archdots.packages.managers import Custom
+from archdots.packages.managers import Custom, Health
 from archdots.packages.dependencies import (
+    get_inverse_custom_packages_for_specs,
     split_packages_by_pm,
     split_external_dependencies,
 )
@@ -32,13 +33,18 @@ auto_yes = bool(args.get("yes"))
 package_args = args["package"]
 
 custom_pm = Custom()
+health_pm = Health()
 all_custom_pkgs = custom_pm.get_packages()
+all_health_pkgs = health_pm.get_packages()
 pkgs_by_pm = split_packages_by_pm(package_args)
 
 
 def get_package_status_str(pm, pkg_name: str) -> str:
     if pm.name == custom_pm.name:
         pkg_obj = next((p for p in all_custom_pkgs if p.name == pkg_name), None)
+        is_installed = pkg_obj.check(supress_output=True) if pkg_obj else False
+    elif pm.name == health_pm.name:
+        pkg_obj = next((p for p in all_health_pkgs if p.name == pkg_name), None)
         is_installed = pkg_obj.check(supress_output=True) if pkg_obj else False
     else:
         is_installed = pkg_name in pm.get_installed(by_user=False)
@@ -52,22 +58,53 @@ targets = [
 ]
 dependencies: list[str] = []
 
+external_target_specs = [
+    f"{pm.name}:{pkg}"
+    for pm, pkgs in pkgs_by_pm.items()
+    if pm.name not in (custom_pm.name, health_pm.name)
+    for pkg in pkgs
+]
+inverse_for_external = get_inverse_custom_packages_for_specs(
+    external_target_specs, all_custom_packages=all_custom_pkgs
+)
+if inverse_for_external:
+    existing_custom = pkgs_by_pm.setdefault(custom_pm, [])
+    for inv_pkg in inverse_for_external:
+        if inv_pkg.name not in existing_custom:
+            existing_custom.append(inv_pkg.name)
+
 custom_targets = pkgs_by_pm.get(custom_pm, [])
+health_targets = pkgs_by_pm.get(health_pm, [])
+selected_target_keys = {
+    *(("custom", name) for name in custom_targets if name not in {p.name for p in inverse_for_external}),
+    *(("health", name) for name in health_targets),
+}
+
+root_packages = []
 if custom_targets:
-    filtered_custom = custom_pm._filter_custom_packages(custom_targets, all_custom_pkgs)
+    root_packages.extend(custom_pm._filter_custom_packages(custom_targets, all_custom_pkgs))
+if health_targets:
+    root_packages.extend(health_pm._filter_custom_packages(health_targets, all_health_pkgs))
+
+if root_packages:
     ext_deps_by_pm, sorted_pkgs = split_external_dependencies(
-        filtered_custom, all_custom_pkgs
+        root_packages,
+        all_custom_pkgs,
+        all_health_packages=all_health_pkgs,
+        include_inverse=True,
+        external_targets=external_target_specs,
     )
 
     for pkg in sorted_pkgs:
-        if pkg.name not in custom_targets:
+        if (pkg.kind, pkg.name) not in selected_target_keys:
             if not pkg.check(supress_output=True):
-                dep_str = f"[yellow]custom:{pkg.name}[/] {get_package_status_str(custom_pm, pkg.name)}"
+                pm_obj = health_pm if pkg.kind == "health" else custom_pm
+                dep_str = f"[yellow]{pkg.kind}:{pkg.name}[/] {get_package_status_str(pm_obj, pkg.name)}"
                 if dep_str not in dependencies:
                     dependencies.append(dep_str)
 
     for pm, deps in ext_deps_by_pm.items():
-        if pm.name == custom_pm.name:
+        if pm.name in (custom_pm.name, health_pm.name):
             continue
         installed_deps = set(pm.get_installed(by_user=False))
         needed_deps = [dep for dep in deps if dep not in installed_deps]

@@ -24,12 +24,18 @@ args = args  # type: ignore
 from operator import xor
 from rich import print
 
+from archdots.config.manager import ConfigManager
 from archdots.ui.console import print_title
-from archdots.packages.package import get_packages
-from archdots.core.constants import HEALTH_FOLDER
-from archdots.packages.dependencies import split_packages_by_pm
+from archdots.packages.managers import Health
 
-health_scripts = get_packages(HEALTH_FOLDER)
+config = ConfigManager().load()
+managed_health = set(config.get("health") or []) if isinstance(config.get("health"), list) else set()
+
+health_pm = Health()
+health_scripts = health_pm.get_packages()
+if not args["name"] and not args["unconfigure"]:
+    health_scripts = [pkg for pkg in health_scripts if pkg.name in managed_health]
+
 all_packages = [
     pkg
     for pkg in health_scripts
@@ -66,18 +72,11 @@ if not all_packages:
         print("[green]all health scripts are configured!")
     exit()
 
-for pkg in selected_packages:
-    if args["unconfigure"]:
+if args["unconfigure"]:
+    for pkg in selected_packages:
         print_title(f'Unconfiguring "{pkg.name}"')
         if not pkg.uninstall():
             print_title(f'Failed to unconfigure "{pkg.name}', color="red")
-    else:
-        print_title(f'Configuring "{pkg.name}"')
-
-        print_title(f"Installing dependencies", color="yellow")
-        for pm, deps in split_packages_by_pm(pkg.depends).items():
-            if deps := list(set(deps).difference(pm.get_installed(use_memo=True))):
-                pm.install(deps, force=args["force"])
-
-        if not pkg.install(force=True):
-            print_title(f'Failed to configure "{pkg.name}', color="red")
+else:
+    if not health_pm.install([pkg.name for pkg in selected_packages], force=True):
+        print_title("Failed to configure one or more health scripts", color="red")

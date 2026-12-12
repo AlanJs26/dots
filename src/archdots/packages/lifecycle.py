@@ -6,6 +6,100 @@ from shutil import which
 from archdots.ui.console import print_title, warn_console
 from archdots.core.exceptions import PackageException
 from archdots.core.platforms.registry import get_current_platform
+from archdots.packages.parser import classify_pkgbuild_symbols
+from archdots.utils.path_utils import refresh_session_path
+
+_WARNED_PKGBUILD_SYMBOLS: set[tuple[str, str]] = set()
+
+
+def _format_bash_scalar(value) -> str:
+    from archdots.package_parser import QuotedStr
+
+    if value is None:
+        return "''"
+    if isinstance(value, QuotedStr):
+        if value.quote == "'":
+            escaped = str(value).replace("'", "'\\''")
+            return f"'{escaped}'"
+        return f'"{value}"'
+    return f'"{value}"'
+
+
+def _format_bash_custom_vars(custom_vars: list[tuple[str, object]]) -> str:
+    lines: list[str] = []
+    for key, value in custom_vars:
+        if isinstance(value, list):
+            items = " ".join(_format_bash_scalar(item) for item in value)
+            lines.append(f"{key}=({items})")
+        else:
+            lines.append(f"{key}={_format_bash_scalar(value)}")
+    return "\n".join(lines)
+
+
+def _format_bash_custom_funcs(custom_funcs) -> str:
+    blocks: list[str] = []
+    for func in custom_funcs:
+        if func.name.endswith("_powershell"):
+            continue
+        body = func.content.replace("\r\n", "\n")
+        blocks.append(f"{func.name}() {{\n{body}\n}}")
+    return "\n\n".join(blocks)
+
+
+def _format_ps_scalar(value) -> str:
+    from archdots.package_parser import QuotedStr
+
+    if value is None:
+        return "''"
+    if isinstance(value, QuotedStr):
+        if value.quote == "'":
+            escaped = str(value).replace("'", "''")
+            return f"'{escaped}'"
+        return f'"{value}"'
+    if str(value) in ("true", "false"):
+        return f"${value}"
+    return f'"{value}"'
+
+
+def _format_ps_custom_vars(custom_vars: list[tuple[str, object]]) -> str:
+    lines: list[str] = []
+    for key, value in custom_vars:
+        if isinstance(value, list):
+            items = ", ".join(_format_ps_scalar(item) for item in value)
+            lines.append(f"${key} = @({items})")
+        else:
+            lines.append(f"${key} = {_format_ps_scalar(value)}")
+    return "\n".join(lines)
+
+
+def _format_ps_custom_funcs(custom_funcs) -> str:
+    blocks: list[str] = []
+    for func in custom_funcs:
+        if not func.name.endswith("_powershell"):
+            continue
+        ps_name = func.name.removesuffix("_powershell")
+        blocks.append(f"function {ps_name} {{\n{func.content}\n}}")
+    return "\n\n".join(blocks)
+
+
+def _warn_unknown_symbols(package, unknown_vars: list[str], unknown_funcs: list[str]) -> None:
+    pkg_key = str(package.pkgbuild)
+    for var_name in unknown_vars:
+        sym_key = (pkg_key, f"var:{var_name}")
+        if sym_key not in _WARNED_PKGBUILD_SYMBOLS:
+            _WARNED_PKGBUILD_SYMBOLS.add(sym_key)
+            warn_console.print(
+                f"warning: [{package.name}] ignoring unexpected variable '{var_name}' "
+                "(custom variables must start with '_')"
+            )
+    for func_name in unknown_funcs:
+        sym_key = (pkg_key, f"func:{func_name}")
+        if sym_key not in _WARNED_PKGBUILD_SYMBOLS:
+            _WARNED_PKGBUILD_SYMBOLS.add(sym_key)
+            warn_console.print(
+                f"warning: [{package.name}] ignoring unexpected function '{func_name}()' "
+                "(custom functions must start with '_')"
+            )
 
 current_platform = get_current_platform()
 
@@ -35,13 +129,18 @@ def run_pkgbuild_function(
     package, name: str, supress_output=False, sources: list[str] | None = None
 ) -> int:
     """Execute one function from a package PKGBUILD script."""
+    refresh_session_path()
     sources = sources or []
     os.makedirs(package.get_cache_folder(), exist_ok=True)
     sudo = "gsudo" if get_current_platform().supports("windows") else "sudo"
 
     from archdots.package_parser import parse_from_path
 
-    _, parsed_functions = parse_from_path(package.pkgbuild)
+    parsed_items, parsed_functions = parse_from_path(package.pkgbuild)
+    custom_vars, custom_funcs, unknown_vars, unknown_funcs = classify_pkgbuild_symbols(
+        parsed_items, parsed_functions
+    )
+    _warn_unknown_symbols(package, unknown_vars, unknown_funcs)
 
     found_function = next(
         filter(
@@ -64,6 +163,10 @@ def run_pkgbuild_function(
             for i, folder in enumerate(sources):
                 hashtable += f'"{i}" = "{folder}"\n'
             hashtable += "}"
+
+        ps_custom_vars = _format_ps_custom_vars(custom_vars)
+        ps_custom_funcs = _format_ps_custom_funcs(custom_funcs)
+        ps_extras = "\n".join(part for part in (ps_custom_vars, ps_custom_funcs) if part)
 
         file_command_path = Path(package.get_cache_folder()) / f"{name}.ps1"
         with open(file_command_path, "w", encoding="utf-8") as f:
@@ -88,7 +191,7 @@ def run_pkgbuild_function(
                    """
                 + "function which {Param([string]$command) if ((Get-Command $command -ErrorAction SilentlyContinue) -eq $null) {exit 1}}"
                 + '$env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")\n'
-                + f'$PKGPATH = "{os.path.dirname(package.pkgbuild)}"\n{hashtable}\n{found_function.content}'
+                + f'$PKGPATH = "{os.path.dirname(package.pkgbuild)}"\n{hashtable}\n{ps_extras}\n{found_function.content}'
             )
 
         powershell_cmd = which("pwsh") or which("powershell")
@@ -114,13 +217,21 @@ def run_pkgbuild_function(
                 bashdict += f'["{i}"]="{folder}" '
             bashdict = "declare -A sourced=(" + bashdict.strip() + ")"
 
+        bash_custom_vars = _format_bash_custom_vars(custom_vars)
+        bash_custom_funcs = _format_bash_custom_funcs(custom_funcs)
+        bash_header_parts = [
+            f'PKGPATH="{os.path.dirname(package.pkgbuild).replace(os.sep, "/")}"',
+            bashdict,
+            bash_custom_vars,
+            bash_custom_funcs,
+        ]
+        bash_header = "\n".join(part for part in bash_header_parts if part)
+
         file_command_path = Path(package.get_cache_folder()) / f"{name}.sh"
         with open(file_command_path, "w", encoding="utf-8") as f:
             # We fix line endings avoiding windows \r\n issues on bash
             content = found_function.content.replace("\r\n", "\n")
-            f.write(
-                f'PKGPATH="{os.path.dirname(package.pkgbuild).replace(os.sep, "/")}"\n{bashdict}\n\n{content}\n'
-            )
+            f.write(f"{bash_header}\n\n{content}\n")
 
         command = f"{sudo if package.elevated and not is_check_function else ''} {BASH_CMD} \"{file_command_path.resolve()}\"".strip()
 
@@ -134,6 +245,7 @@ def run_pkgbuild_function(
         )
 
     process.communicate()
+    refresh_session_path()
     return int(process.returncode)
 
 
@@ -154,37 +266,66 @@ def check(package, supress_output=False):
     return run_pkgbuild_function(package, "check", supress_output, sources) == 0
 
 
+def check_updates(package, supress_output=False) -> bool:
+    if "check_updates" not in package.available_functions:
+        return False
+
+    if not supress_output:
+        print_title(f"Checking updates for [cyan]{package.name}")
+
+    if package.source_on_check:
+        sources = package.fetch_sources()
+        os.makedirs(package.get_cache_folder(), exist_ok=True)
+        with open(
+            Path(package.get_cache_folder()) / "sources.txt", "w", encoding="utf-8"
+        ) as f:
+            f.writelines(sources)
+    else:
+        sources = []
+
+    return run_pkgbuild_function(package, "check_updates", supress_output, sources) == 0
+
+
 def update(package, supress_output=False, force=False):
+    if not package.check(supress_output=True):
+        return install(package, supress_output=supress_output, force=True)
+
     if not supress_output:
         print_title(f"Updating [cyan]{package.name}")
-    if (
-        not force
-        and package.check(supress_output)
-        and "install" not in package.available_functions
-    ):
-        print_title(f"{package.name} Already installed", color="yellow")
-        return
+
+    if not force and "check_updates" in package.available_functions:
+        if not check_updates(package, supress_output=True):
+            print_title(f"{package.name} is already up to date", color="yellow")
+            return True
 
     sources = package.fetch_sources()
+    os.makedirs(package.get_cache_folder(), exist_ok=True)
     with open(
         Path(package.get_cache_folder()) / "sources.txt", "w", encoding="utf-8"
     ) as f:
         f.writelines(sources)
 
-    status = run_pkgbuild_function(package, "update", supress_output, sources) == 0
+    target_fn = "update" if "update" in package.available_functions else "install"
+    status = run_pkgbuild_function(package, target_fn, supress_output, sources) == 0
     if status:
         print_title(f"Successfully updated [cyan]{package.name}", color="green")
     return status
 
 
 def install(package, supress_output=False, force=False):
+    is_installed = package.check(supress_output)
+    if is_installed:
+        if not force:
+            print_title(f"{package.name} Already installed", color="yellow")
+            return True
+        if "update" in package.available_functions:
+            return update(package, supress_output=supress_output, force=True)
+
     if not supress_output:
         print_title(f"Installing [cyan]{package.name}")
-    if not force and package.check(supress_output):
-        print_title(f"{package.name} Already installed", color="yellow")
-        return
 
     sources = package.fetch_sources()
+    os.makedirs(package.get_cache_folder(), exist_ok=True)
     with open(
         Path(package.get_cache_folder()) / "sources.txt", "w", encoding="utf-8"
     ) as f:
@@ -202,7 +343,7 @@ def uninstall(package, supress_output=False, force=False):
 
     if not force and not package.check(supress_output):
         print_title(f"{package.name} is not installed. Cannot uninstall", color="red")
-        return
+        return False
 
     sources_txt = Path(package.get_cache_folder()) / "sources.txt"
     sources: list[str] = []

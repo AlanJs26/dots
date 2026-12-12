@@ -30,11 +30,15 @@ class Health(Custom):
     @memoize
     def _get_all_packages(self, use_memo=False) -> list[Package]:
         """Internal memoized method to fetch all health scripts once."""
-        return get_packages(HEALTH_FOLDER, ignore_platform=False)
+        from archdots.external.discovery import get_all_health_packages
+
+        return get_all_health_packages(ignore_platform=False)
 
     def get_packages(self, use_memo=False, ignore_platform=False) -> list[Package]:
         if ignore_platform:
-            return get_packages(HEALTH_FOLDER, ignore_platform=True)
+            from archdots.external.discovery import get_all_health_packages
+
+            return get_all_health_packages(ignore_platform=True)
         return self._get_all_packages(use_memo=use_memo)
 
     def get_installed(self, use_memo=False, by_user=True) -> list[str]:

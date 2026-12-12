@@ -10,3 +10,6 @@ __pycache__
 *__pycache__*
 ./**/__pycache__
 
+.config/archdots/external
+.config/archdots/external/**
+

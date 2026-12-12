@@ -138,10 +138,25 @@ maybe_run_init() {
     fi
 
     log_step "Running dots init..."
+    USE_TTY=0
+    if [ "${ARCHDOTS_ASSUME_YES:-0}" != "1" ] && [ "${ARCHDOTS_NON_INTERACTIVE:-0}" != "1" ]; then
+        if ( : </dev/tty ) 2>/dev/null; then
+            USE_TTY=1
+        fi
+    fi
+
     if has_cmd dots; then
-        dots init
+        if [ "$USE_TTY" -eq 1 ]; then
+            dots init </dev/tty
+        else
+            dots init
+        fi
     else
-        uv tool run dots init
+        if [ "$USE_TTY" -eq 1 ]; then
+            uv tool run dots init </dev/tty
+        else
+            uv tool run dots init
+        fi
     fi
 }
 
