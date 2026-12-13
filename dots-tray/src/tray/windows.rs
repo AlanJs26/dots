@@ -124,7 +124,7 @@ pub fn run_windows_tray(
             }
         }
 
-        let res = unsafe { GetMessageW(&mut msg, 0, 0, 0) };
+        let res = unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) };
         if res <= 0 {
             break;
         }
