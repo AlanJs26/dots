@@ -26,6 +26,7 @@ def _scan_dir(
             continue
         if current_dir != root_path and py_file.stem == current_dir.name:
             target_node.path = py_file
+            continue
         if py_file.stem not in existing_leaf_names:
             target_node.subcommands.append(
                 CommandTreeNode(

@@ -1,0 +1,43 @@
+description='Configure systemd user service to autostart dots-tray'
+url='https://github.com/AlanJs26/dots'
+depends=('custom:dots-tray')
+source=()
+platform='linux'
+
+install() {
+    service_dir="$HOME/.config/systemd/user"
+    service_file="$service_dir/dots-tray.service"
+    bin_path=$(command -v dots-tray || echo "$HOME/.local/bin/dots-tray")
+
+    mkdir -p "$service_dir"
+    cat > "$service_file" <<EOF
+[Unit]
+Description=archdots system tray and notifications
+After=graphical-session.target
+
+[Service]
+Type=simple
+Environment="PATH=${PATH}"
+ExecStart=${bin_path}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+EOF
+
+    systemctl --user daemon-reload
+    systemctl --user enable --now dots-tray.service
+}
+
+uninstall() {
+    service_file="$HOME/.config/systemd/user/dots-tray.service"
+    systemctl --user disable --now dots-tray.service >/dev/null 2>&1 || true
+    rm -f "$service_file"
+    systemctl --user daemon-reload >/dev/null 2>&1 || true
+}
+
+check() {
+    service_file="$HOME/.config/systemd/user/dots-tray.service"
+    [ -f "$service_file" ] && systemctl --user is-enabled dots-tray.service >/dev/null 2>&1
+}

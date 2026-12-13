@@ -134,6 +134,17 @@ package_managers = get_package_managers()
 
 if args.get("depends") is not None:
     pkg_dependencies = args["depends"]
+    new_pkg = Package(
+        pkg_name,
+        pkg_description,
+        pkg_url,
+        pkg_dependencies,
+        pkg_sources,
+        str(effective_packages_folder / pkg_name / "PKGBUILD"),
+        ["check", "install", "uninstall"],
+        platform=selected_platform,
+    )
+    are_custom_packages_valid([*all_packages, new_pkg], all_health_packages=all_health)
 else:
     print_title("Dependencies")
     print(
@@ -172,18 +183,6 @@ else:
             break
         except Exception as e:
             print(f"[red]Error:[/] {e}")
-else:
-    new_pkg = Package(
-        pkg_name,
-        pkg_description,
-        pkg_url,
-        pkg_dependencies,
-        pkg_sources,
-        str(effective_packages_folder / pkg_name / "PKGBUILD"),
-        ["check", "install", "uninstall"],
-        platform=selected_platform,
-    )
-    are_custom_packages_valid([*all_packages, new_pkg], all_health_packages=all_health)
 
 new_pkgbuild = generate_pkgbuild_template(
     pkg_name=pkg_name,

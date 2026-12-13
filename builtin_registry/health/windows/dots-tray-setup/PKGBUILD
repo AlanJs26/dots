@@ -1,0 +1,45 @@
+description='Configure Windows startup registry key to autostart dots-tray'
+url='https://github.com/AlanJs26/dots'
+depends=('custom:dots-tray')
+source=()
+platform='windows'
+
+install_powershell() {
+    $cmd = Get-Command dots-tray -ErrorAction SilentlyContinue
+    $exePath = if ($cmd) { $cmd.Source } else { Join-Path $env:LOCALAPPDATA "archdots\bin\dots-tray.exe" }
+    if (-not (Test-Path $exePath)) {
+        Write-Error "dots-tray.exe not found at $exePath"
+        exit 1
+    }
+
+    $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+    if (-not (Test-Path $runKey)) {
+        New-Item -Path $runKey -Force | Out-Null
+    }
+    Set-ItemProperty -Path $runKey -Name "ArchdotsTray" -Value "`"$exePath`""
+
+    if (-not (Get-Process -Name "dots-tray" -ErrorAction SilentlyContinue)) {
+        Start-Process -FilePath $exePath -WindowStyle Hidden
+    }
+}
+
+uninstall_powershell() {
+    Get-Process -Name "dots-tray" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+    if (Test-Path $runKey) {
+        Remove-ItemProperty -Path $runKey -Name "ArchdotsTray" -ErrorAction SilentlyContinue
+    }
+}
+
+check_powershell() {
+    $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+    $prop = Get-ItemProperty -Path $runKey -Name "ArchdotsTray" -ErrorAction SilentlyContinue
+    if (-not $prop -or -not $prop.ArchdotsTray) {
+        exit 1
+    }
+    $rawPath = $prop.ArchdotsTray.Trim('"')
+    if (Test-Path $rawPath) {
+        exit 0
+    }
+    exit 1
+}

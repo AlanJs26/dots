@@ -77,7 +77,7 @@ else:
         share_path.mkdir(parents=True, exist_ok=True)
 
         resource_root = resources.files("archdots")
-        resource_list = ["commands", "chezmoi_template", "default_packages"]
+        resource_list = ["commands", "chezmoi_template", "default_packages", "builtin_registry"]
 
         for resource_path in resource_list:
             target_dir = share_path / resource_path

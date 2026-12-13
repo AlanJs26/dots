@@ -9,3 +9,7 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Rust
+dots-tray/target/
+**/*.rs.bk

@@ -224,6 +224,10 @@ external:
                 "archdots.external.manager.EXTERNAL_LOCK_FILE", str(lock_file)
             ), patch("archdots.external.discovery.PACKAGES_FOLDER", str(pkg_dir)), patch(
                 "archdots.external.discovery.HEALTH_FOLDER", str(hl_dir)
+            ), patch(
+                "archdots.external.discovery.BUILTIN_PACKAGES_FOLDER", str(tmp / "no_builtin_pkgs")
+            ), patch(
+                "archdots.external.discovery.BUILTIN_HEALTH_FOLDER", str(tmp / "no_builtin_hl")
             ):
                 ConfigManager()._cache_path = cache_dir / "config.yaml.cache"
                 custom_names = {p.name for p in get_all_custom_packages()}
@@ -280,6 +284,8 @@ external:
                 "archdots.external.manager.EXTERNAL_LOCK_FILE", str(lock_file)
             ), patch(
                 "archdots.external.discovery.PACKAGES_FOLDER", str(cfg_dir / "packages")
+            ), patch(
+                "archdots.external.discovery.BUILTIN_PACKAGES_FOLDER", str(tmp / "no_builtin_pkgs")
             ):
                 ConfigManager()._cache_path = cache_dir / "config.yaml.cache"
 
@@ -343,6 +349,10 @@ external:
                 "archdots.external.discovery.PACKAGES_FOLDER", str(cfg_dir / "packages")
             ), patch(
                 "archdots.external.discovery.HEALTH_FOLDER", str(cfg_dir / "health")
+            ), patch(
+                "archdots.external.discovery.BUILTIN_PACKAGES_FOLDER", str(tmp / "no_builtin_pkgs")
+            ), patch(
+                "archdots.external.discovery.BUILTIN_HEALTH_FOLDER", str(tmp / "no_builtin_hl")
             ), patch(
                 "archdots.external.manager.warn_console.print",
                 side_effect=lambda msg: warnings.append(str(msg)),

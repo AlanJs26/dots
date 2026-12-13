@@ -1,0 +1,23 @@
+[package]
+name = "dots-tray"
+version = "0.1.0"
+edition = "2021"
+description = "Cross-platform system tray and notifications daemon for archdots"
+
+[dependencies]
+dirs = "5"
+eframe = "0.31"
+image = { version = "0.25", default-features = false, features = ["png"] }
+notify-rust = { version = "4", default-features = false, features = ["z"] }
+portable-pty = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni = { version = "0.3", features = ["blocking"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+muda = "0.15"
+tray-icon = "0.19"
+windows-sys = { version = "0.59", features = ["Win32_UI_WindowsAndMessaging"] }

@@ -1,12 +1,19 @@
 ﻿"""
 ARCHDOTS
 help: overview of files and packages
+flags:
+  - long: --json
+    type: bool
+    help: output status as JSON
 ARCHDOTS
 """
 
 # this prevents the language server to throwing warnings
 args = args  # type: ignore
 
+import builtins
+import json
+import subprocess
 from rich import print
 from archdots.packages.managers.health import Health
 from archdots.ui.console import print_title
@@ -15,14 +22,13 @@ from archdots.packages.managers.registry import get_package_managers
 from archdots.packages.filters import (
     is_package_ignored,
     get_dependency_packages,
-    get_managed_packages,
-    get_unmanaged_packages,
-    get_pending_packages,
 )
 from archdots.config.manager import ConfigManager
-import subprocess
+from archdots.ui.progress import progress_decorator, set_progress_enabled
 
-from archdots.ui.progress import progress_decorator
+json_output = bool(args.get("json"))
+if json_output:
+    set_progress_enabled(False)
 
 package_managers = get_package_managers()
 config = ConfigManager().load()
@@ -132,20 +138,6 @@ def get_health_scripts():
 
 health_scripts, unconfigured_scripts, registry_health = get_health_scripts()
 
-print_title("Packages")
-
-
-def print_aligned(key, value):
-    print("[cyan]{: <12}[/]: [green]{}".format(key, value))
-
-
-print_aligned("managed", managed_packages)
-print_aligned("unmanaged", unmanaged_packages)
-print_aligned("pending", pending_packages)
-print_aligned("dependencies", dependency_packages)
-print_aligned("registry", registry_packages)
-print_aligned("ignored", ignored_packages)
-
 stdout = run("chezmoi managed")
 managed_files = len(stdout.splitlines())
 
@@ -163,12 +155,50 @@ from_chezmoi = parse_chezmoi_diff_files(chezmoi_stdout)
 
 pending_files = len({normalize_display_path(p) for p in (from_git + from_chezmoi)})
 
+configured_health = len(health_scripts) - len(unconfigured_scripts)
+pending_health = len(unconfigured_scripts)
 
-print("\n[cyan]::[/] Files")
-print_aligned("managed", managed_files)
-print_aligned("pending", pending_files)
+if json_output:
+    payload = {
+        "packages": {
+            "managed": managed_packages,
+            "unmanaged": unmanaged_packages,
+            "pending": pending_packages,
+            "dependencies": dependency_packages,
+            "registry": registry_packages,
+            "ignored": ignored_packages,
+        },
+        "files": {
+            "managed": managed_files,
+            "pending": pending_files,
+            "unmanaged": 0,
+        },
+        "health": {
+            "configured": configured_health,
+            "pending": pending_health,
+            "unmanaged": 0,
+            "registry": len(registry_health),
+        },
+    }
+    builtins.print(json.dumps(payload), flush=True)
+else:
+    print_title("Packages")
 
-print("\n[cyan]::[/] Health")
-print_aligned("configured", len(health_scripts) - len(unconfigured_scripts))
-print_aligned("pending", len(unconfigured_scripts))
-print_aligned("registry", len(registry_health))
+    def print_aligned(key, value):
+        print("[cyan]{: <12}[/]: [green]{}".format(key, value))
+
+    print_aligned("managed", managed_packages)
+    print_aligned("unmanaged", unmanaged_packages)
+    print_aligned("pending", pending_packages)
+    print_aligned("dependencies", dependency_packages)
+    print_aligned("registry", registry_packages)
+    print_aligned("ignored", ignored_packages)
+
+    print("\n[cyan]::[/] Files")
+    print_aligned("managed", managed_files)
+    print_aligned("pending", pending_files)
+
+    print("\n[cyan]::[/] Health")
+    print_aligned("configured", configured_health)
+    print_aligned("pending", pending_health)
+    print_aligned("registry", len(registry_health))

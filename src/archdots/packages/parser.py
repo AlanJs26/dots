@@ -6,7 +6,7 @@ from archdots.core.exceptions import PackageException
 
 KNOWN_REQUIRED_FIELDS = {"depends", "description", "source", "url"}
 KNOWN_OPTIONAL_FIELDS = {
-    "installed_dependencies",
+    "side_effect_packages",
     "inverse_depends",
     "platform",
     "source_on_check",
@@ -15,7 +15,7 @@ KNOWN_OPTIONAL_FIELDS = {
 KNOWN_REQUIRED_FUNCS = {"check", "install", "uninstall"}
 KNOWN_OPTIONAL_FUNCS = {"update", "check_updates"}
 KNOWN_ALL_FUNCS = KNOWN_REQUIRED_FUNCS | KNOWN_OPTIONAL_FUNCS
-_DEP_VARIANT_SUFFIXES = ("_installed_dependencies", "_inverse_depends", "_depends")
+_DEP_VARIANT_SUFFIXES = ("_side_effect_packages", "_inverse_depends", "_depends")
 
 
 def is_known_field(key: str) -> bool:
@@ -84,7 +84,7 @@ def package_from_path(folder_path: str | Path, package_cls, kind: str = "custom"
 
     current_platform = get_current_platform()
 
-    dep_fields = ("installed_dependencies", "inverse_depends", "depends")
+    dep_fields = ("side_effect_packages", "inverse_depends", "depends")
     for base_field in dep_fields:
         suffix = f"_{base_field}"
         for key in list(fields_dict.keys()):
@@ -92,7 +92,7 @@ def package_from_path(folder_path: str | Path, package_cls, kind: str = "custom"
                 continue
             if base_field == "depends" and (
                 key.endswith("_inverse_depends")
-                or key.endswith("_installed_dependencies")
+                or key.endswith("_side_effect_packages")
             ):
                 continue
             plat_name = key.removesuffix(suffix)
@@ -132,7 +132,7 @@ def package_from_path(folder_path: str | Path, package_cls, kind: str = "custom"
             pkgbuild=str(pkgbuild_path),
         )
 
-    for field_key in ("depends", "installed_dependencies", "inverse_depends"):
+    for field_key in ("depends", "side_effect_packages", "inverse_depends"):
         if field_key in fields_dict:
             raw_val = fields_dict[field_key]
             if not isinstance(raw_val, list):
@@ -166,7 +166,7 @@ def package_from_path(folder_path: str | Path, package_cls, kind: str = "custom"
         "description",
         "url",
         "depends",
-        "installed_dependencies",
+        "side_effect_packages",
         "inverse_depends",
         "source",
         "platform",

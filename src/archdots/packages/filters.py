@@ -98,10 +98,10 @@ def get_dependency_packages(use_memo=True) -> dict[PackageManager, list[str]]:
     for pkg in custom_pm.get_packages(use_memo=use_memo):
         if pkg.name in installed_custom:
             all_deps.extend(pkg.depends)
-            all_deps.extend(pkg.installed_dependencies)
+            all_deps.extend(pkg.side_effect_packages)
     for pkg in Health().get_packages(use_memo=use_memo):
         all_deps.extend(pkg.depends)
-        all_deps.extend(pkg.installed_dependencies)
+        all_deps.extend(pkg.side_effect_packages)
 
     deps_by_pm = split_packages_by_pm(all_deps)
 

@@ -5,14 +5,18 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable
 
-from archdots.core.constants import HEALTH_FOLDER, PACKAGES_FOLDER
+from archdots.core.constants import HEALTH_FOLDER, MODULE_PATH, PACKAGES_FOLDER
 from archdots.external.manager import resolve_active_repositories
 from archdots.external.models import CategoryFilter
 from archdots.packages.package import Package, get_packages
 
 
+BUILTIN_PACKAGES_FOLDER = str(Path(MODULE_PATH) / "builtin_registry" / "packages")
+BUILTIN_HEALTH_FOLDER = str(Path(MODULE_PATH) / "builtin_registry" / "health")
+
+
 def get_all_custom_packages(ignore_platform: bool = False) -> list[Package]:
-    """Return custom packages from ~/.config/archdots/packages and active external repos."""
+    """Return custom packages from ~/.config/archdots/packages, active external repos, and builtin registry."""
     local_dir = Path(PACKAGES_FOLDER)
     packages = (
         get_packages(local_dir, ignore_platform=ignore_platform, kind="custom")
@@ -37,11 +41,20 @@ def get_all_custom_packages(ignore_platform: bool = False) -> list[Package]:
             seen.add(key)
             packages.append(pkg)
 
+    builtin_dir = Path(BUILTIN_PACKAGES_FOLDER)
+    if builtin_dir.is_dir():
+        existing_names = {pkg.name for pkg in packages}
+        for pkg in get_packages(builtin_dir, ignore_platform=ignore_platform, kind="custom"):
+            if pkg.name in existing_names:
+                continue
+            existing_names.add(pkg.name)
+            packages.append(pkg)
+
     return packages
 
 
 def get_all_health_packages(ignore_platform: bool = False) -> list[Package]:
-    """Return health scripts from ~/.config/archdots/health and active external repos."""
+    """Return health scripts from ~/.config/archdots/health, active external repos, and builtin registry."""
     local_dir = Path(HEALTH_FOLDER)
     packages = (
         get_packages(local_dir, ignore_platform=ignore_platform, kind="health")
@@ -59,6 +72,14 @@ def get_all_health_packages(ignore_platform: bool = False) -> list[Package]:
         for pkg in get_packages(ext_health_dir, ignore_platform=ignore_platform, kind="health"):
             if not repo.spec.health_filter.allows_item(pkg.name):
                 continue
+            if pkg.name in seen:
+                continue
+            seen.add(pkg.name)
+            packages.append(pkg)
+
+    builtin_dir = Path(BUILTIN_HEALTH_FOLDER)
+    if builtin_dir.is_dir():
+        for pkg in get_packages(builtin_dir, ignore_platform=ignore_platform, kind="health"):
             if pkg.name in seen:
                 continue
             seen.add(pkg.name)

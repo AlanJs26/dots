@@ -1,0 +1,41 @@
+description='System tray and notifications daemon for archdots'
+url='https://github.com/AlanJs26/dots'
+depends=()
+source=()
+platform='windows'
+
+install_powershell() {
+    $binDir = Join-Path $env:LOCALAPPDATA "archdots\bin"
+    $target = Join-Path $binDir "dots-tray.exe"
+    $url = "https://github.com/AlanJs26/dots/releases/latest/download/dots-tray-windows-x86_64.exe"
+
+    New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+    Invoke-WebRequest -Uri $url -OutFile $target -UseBasicParsing
+
+    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+    if (-not $userPath) {
+        [Environment]::SetEnvironmentVariable("Path", $binDir, "User")
+    } elseif ($userPath.Split(";") -notcontains $binDir) {
+        [Environment]::SetEnvironmentVariable("Path", "$userPath;$binDir", "User")
+    }
+
+    if ($env:Path.Split(";") -notcontains $binDir) {
+        $env:Path = "$env:Path;$binDir"
+    }
+}
+
+uninstall_powershell() {
+    Get-Process -Name "dots-tray" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    $target = Join-Path $env:LOCALAPPDATA "archdots\bin\dots-tray.exe"
+    if (Test-Path $target) {
+        Remove-Item -Force $target
+    }
+}
+
+check_powershell() {
+    $target = Join-Path $env:LOCALAPPDATA "archdots\bin\dots-tray.exe"
+    if ((Get-Command dots-tray -ErrorAction SilentlyContinue) -or (Test-Path $target)) {
+        exit 0
+    }
+    exit 1
+}

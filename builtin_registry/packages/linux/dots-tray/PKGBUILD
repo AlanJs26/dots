@@ -1,0 +1,23 @@
+description='System tray and notifications daemon for archdots'
+url='https://github.com/AlanJs26/dots'
+depends=()
+source=()
+platform='linux'
+
+install() {
+    bin_dir="$HOME/.local/bin"
+    target="$bin_dir/dots-tray"
+    url="https://github.com/AlanJs26/dots/releases/latest/download/dots-tray-linux-x86_64"
+
+    mkdir -p "$bin_dir"
+    curl -fsSL "$url" -o "$target"
+    chmod +x "$target"
+}
+
+uninstall() {
+    rm -f "$HOME/.local/bin/dots-tray"
+}
+
+check() {
+    command -v dots-tray >/dev/null 2>&1 || [ -x "$HOME/.local/bin/dots-tray" ]
+}

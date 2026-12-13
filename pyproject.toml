@@ -26,6 +26,7 @@ dependencies = [
 "commands" = "archdots/commands"
 "chezmoi_template" = "archdots/chezmoi_template"
 "default_packages" = "archdots/default_packages"
+"builtin_registry" = "archdots/builtin_registry"
 
 # Garante que o modo editável (-e) também enxergue esse mapeamento
 [tool.hatch.build.targets.editable]

@@ -34,8 +34,8 @@ url='{pkg_url.replace("'", "\\'")}'
 depends=({' '.join(f"'{dep}'" for dep in pkg_dependencies)})
 # Packages that trigger this {item_type} when installed/managed (e.g. ('apt:curl' 'custom:foo'))
 # inverse_depends=()
-# Dependencies that must already be installed before this {item_type} can be installed
-# installed_dependencies=()
+# Packages installed as side effects inside install() (counted as dependencies)
+# side_effect_packages=()
 source=({' '.join(f"'{source}'" for source in pkg_sources)})
 # source_on_check=false
 # asks user for elevated privileges

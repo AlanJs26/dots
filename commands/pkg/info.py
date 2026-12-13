@@ -63,9 +63,9 @@ lines: list[Any] = [
     make_aligned("url", selected_pkg.url),
     make_aligned("depends", "  ".join(selected_pkg.depends)),
 ]
-if selected_pkg.installed_dependencies:
+if selected_pkg.side_effect_packages:
     lines.append(
-        make_aligned("installed_deps", "  ".join(selected_pkg.installed_dependencies))
+        make_aligned("side_effect_pkgs", "  ".join(selected_pkg.side_effect_packages))
     )
 if selected_pkg.inverse_depends:
     lines.append(

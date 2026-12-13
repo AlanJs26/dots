@@ -125,6 +125,37 @@ else:
     BASH_CMD = "bash"
 
 
+_BASH_BUILTIN_HELPERS = """has_apt_updates() {
+    local PACOTE="$1"
+    apt-get update -qq >/dev/null 2>&1
+    local INFO
+    INFO=$(LC_ALL=C apt-cache policy "$PACOTE" 2>/dev/null)
+    local INSTALADO CANDIDATO
+    INSTALADO=$(echo "$INFO" | awk '/Installed:/ {print $2}')
+    CANDIDATO=$(echo "$INFO" | awk '/Candidate:/ {print $2}')
+    if [ -z "$INSTALADO" ] || [ "$INSTALADO" = "(none)" ] || [ -z "$CANDIDATO" ] || [ "$CANDIDATO" = "(none)" ]; then
+        return 1
+    fi
+    if dpkg --compare-versions "$CANDIDATO" gt "$INSTALADO"; then
+        return 0
+    else
+        return 1
+    fi
+}"""
+
+_PS_BUILTIN_HELPERS = r"""function has_apt_updates {
+    Param([string]$Package)
+    if (-not (Get-Command apt-cache -ErrorAction SilentlyContinue)) { return $false }
+    apt-get update -qq 2>$null | Out-Null
+    $info = & { $env:LC_ALL = "C"; apt-cache policy $Package 2>$null }
+    $installed = ($info | Select-String '^\s*Installed:\s*(\S+)' | ForEach-Object { $_.Matches.Groups[1].Value } | Select-Object -First 1)
+    $candidate = ($info | Select-String '^\s*Candidate:\s*(\S+)' | ForEach-Object { $_.Matches.Groups[1].Value } | Select-Object -First 1)
+    if (-not $installed -or $installed -eq "(none)" -or -not $candidate -or $candidate -eq "(none)") { return $false }
+    dpkg --compare-versions $candidate gt $installed 2>$null
+    return ($LASTEXITCODE -eq 0)
+}"""
+
+
 def run_pkgbuild_function(
     package, name: str, supress_output=False, sources: list[str] | None = None
 ) -> int:
@@ -189,7 +220,9 @@ def run_pkgbuild_function(
                    start-process "msiexec.exe" -arg "/X $uninstall32 /qb" -Wait}
                    }
                    """
-                + "function which {Param([string]$command) if ((Get-Command $command -ErrorAction SilentlyContinue) -eq $null) {exit 1}}"
+                + "function which {Param([string]$command) if ((Get-Command $command -ErrorAction SilentlyContinue) -eq $null) {exit 1}}\n"
+                + _PS_BUILTIN_HELPERS
+                + "\n"
                 + '$env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")\n'
                 + f'$PKGPATH = "{os.path.dirname(package.pkgbuild)}"\n{hashtable}\n{ps_extras}\n{found_function.content}'
             )
@@ -222,6 +255,7 @@ def run_pkgbuild_function(
         bash_header_parts = [
             f'PKGPATH="{os.path.dirname(package.pkgbuild).replace(os.sep, "/")}"',
             bashdict,
+            _BASH_BUILTIN_HELPERS,
             bash_custom_vars,
             bash_custom_funcs,
         ]

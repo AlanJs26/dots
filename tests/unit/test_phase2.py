@@ -63,7 +63,7 @@ def _make_pkg(
     *,
     kind: str = "custom",
     depends: list[str] | None = None,
-    installed_dependencies: list[str] | None = None,
+    side_effect_packages: list[str] | None = None,
     inverse_depends: list[str] | None = None,
 ) -> Package:
     return Package(
@@ -74,7 +74,7 @@ def _make_pkg(
         source=[],
         pkgbuild=f"/tmp/{kind}/{name}/PKGBUILD",
         available_functions=["check", "install", "uninstall"],
-        installed_dependencies=installed_dependencies or [],
+        side_effect_packages=side_effect_packages or [],
         inverse_depends=inverse_depends or [],
         kind=kind,
     )
@@ -202,7 +202,7 @@ class TestPhase2(unittest.TestCase):
                 )
                 self.assertFalse(marker.exists())
 
-    def test_installed_dependencies_counted_as_deps_unless_managed(self) -> None:
+    def test_side_effect_packages_counted_as_deps_unless_managed(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             pkg_dir = Path(tmpdir) / "my-bundle"
             pkg_dir.mkdir()
@@ -210,8 +210,8 @@ class TestPhase2(unittest.TestCase):
                 'description="Bundle"\n'
                 'url="https://example.com"\n'
                 "depends=()\n"
-                'installed_dependencies=("apt:ripgrep")\n'
-                'linux_installed_dependencies=("uv:ruff")\n'
+                'side_effect_packages=("apt:ripgrep")\n'
+                'linux_side_effect_packages=("uv:ruff")\n'
                 "source=()\n\n"
                 "check() {\n  true\n}\n"
                 "install() {\n  true\n}\n"
@@ -219,7 +219,7 @@ class TestPhase2(unittest.TestCase):
                 encoding="utf-8",
             )
             bundle_pkg = package_from_path(pkg_dir)
-            self.assertEqual(bundle_pkg.installed_dependencies, ["apt:ripgrep", "uv:ruff"])
+            self.assertEqual(bundle_pkg.side_effect_packages, ["apt:ripgrep", "uv:ruff"])
 
             fake_apt = _make_fake_pm("apt", installed=["ripgrep", "htop"])
             fake_uv = _make_fake_pm("uv", installed=["ruff"])
@@ -337,6 +337,106 @@ class TestPhase2(unittest.TestCase):
                 managed_custom_names={"plugin-a"},
             )
             self.assertEqual([p.name for p in sorted_uninstall], ["base-app"])
+
+
+class AurAndAptHelperTests(unittest.TestCase):
+    def test_aur_source_resolves_links_and_delegates(self) -> None:
+        from archdots.packages.sources import AurSource, fetch_sources
+
+        fake_html = b"""
+        <html><body>
+          <ul id="pkgsrcslist">
+            <li><a href="https://edgedl.me.gvt1.com/edgedl/release/Antigravity-x86_64.tar.gz">Antigravity-x86_64.tar.gz</a></li>
+            <li><a href="/cgit/aur.git/plain/antigravity.desktop?h=antigravity">antigravity.desktop</a></li>
+          </ul>
+        </body></html>
+        """
+
+        class _FakeResp:
+            def __init__(self, payload: bytes) -> None:
+                self._payload = payload
+
+            def read(self) -> bytes:
+                return self._payload
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        pkg = _make_pkg("antigravity")
+        pkg.source = [
+            r"aur://antigravity/.+x86_64\.tar\.gz$",
+            r"aur://antigravity/antigravity\.desktop",
+        ]
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pkg.get_cache_folder = lambda: tmpdir
+
+            with (
+                patch("urllib.request.urlopen", return_value=_FakeResp(fake_html)),
+                patch("archdots.packages.sources.TarGzSource.fetch", return_value=f"{tmpdir}/extracted") as mock_tar,
+                patch("archdots.packages.sources.DirectDownloadSource.fetch", return_value=f"{tmpdir}/antigravity.desktop") as mock_direct,
+            ):
+                resolved_tar = AurSource.resolve_url(pkg.source[0], pkg)
+                resolved_desktop = AurSource.resolve_url(pkg.source[1], pkg)
+                self.assertEqual(
+                    resolved_tar,
+                    "https://edgedl.me.gvt1.com/edgedl/release/Antigravity-x86_64.tar.gz",
+                )
+                self.assertEqual(
+                    resolved_desktop,
+                    "https://aur.archlinux.org/cgit/aur.git/plain/antigravity.desktop?h=antigravity",
+                )
+
+                paths = fetch_sources(pkg)
+                self.assertEqual(paths, [f"{tmpdir}/extracted", f"{tmpdir}/antigravity.desktop"])
+                mock_tar.assert_called_once()
+                mock_direct.assert_called_once()
+
+    def test_generated_scripts_include_has_apt_updates(self) -> None:
+        from archdots.packages.lifecycle import run_pkgbuild_function
+
+        class _FakeProc:
+            returncode = 0
+
+            def communicate(self):
+                return (None, None)
+
+            def wait(self) -> int:
+                return 0
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pkg_dir = Path(tmpdir) / "apt-check-pkg"
+            pkg_dir.mkdir()
+            cache_dir = Path(tmpdir) / "cache"
+            cache_dir.mkdir()
+            (pkg_dir / "PKGBUILD").write_text(
+                'description="Test"\n'
+                'url="https://example.com"\n'
+                "depends=()\n"
+                "source=()\n\n"
+                "check() { true; }\n"
+                "install() { true; }\n"
+                "uninstall() { true; }\n"
+                "check_updates() { has_apt_updates code; }\n"
+                "check_updates_powershell() { has_apt_updates code }\n",
+                encoding="utf-8",
+            )
+            pkg = package_from_path(pkg_dir)
+            pkg.get_cache_folder = lambda: str(cache_dir)
+
+            with patch("subprocess.Popen", return_value=_FakeProc()):
+                run_pkgbuild_function(pkg, "check_updates", supress_output=True)
+                sh_script = (cache_dir / "check_updates.sh").read_text(encoding="utf-8")
+                self.assertIn("has_apt_updates()", sh_script)
+                self.assertIn("dpkg --compare-versions", sh_script)
+
+                # Test PowerShell generation by swapping function lookup target
+                run_pkgbuild_function(pkg, "check_updates_powershell", supress_output=True)
+                ps_script = (cache_dir / "check_updates_powershell.ps1").read_text(encoding="utf-8")
+                self.assertIn("function has_apt_updates", ps_script)
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ class Package:
     platform: str = "linux"
     source_on_check: bool = False
     elevated: bool = False
-    installed_dependencies: list[str] = field(default_factory=list)
+    side_effect_packages: list[str] = field(default_factory=list)
     inverse_depends: list[str] = field(default_factory=list)
     kind: str = "custom"
     repo: str | None = None
@@ -34,7 +34,7 @@ class Package:
 
         for field_name, dep_list in (
             ("dependency", self.depends),
-            ("installed_dependency", self.installed_dependencies),
+            ("side_effect_package", self.side_effect_packages),
             ("inverse_dependency", self.inverse_depends),
         ):
             for dep in dep_list:
